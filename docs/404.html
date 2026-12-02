@@ -10,15 +10,16 @@
     a { color: #ff8589; font-weight: 600; }
   </style>
   <script>
-    // Movi lives at one page; send stray links (for example /claude/u/name) to the matching in-app page.
+    // Movi lives at one page; send stray links (for example /movi/u/name) to the matching in-app page.
+    // The site is at /movi/ on github.io and will be at / on its own domain.
     (function () {
-      var base = "/claude/";
+      var base = location.pathname.indexOf("/movi/") === 0 ? "/movi/" : "/";
       var rest = location.pathname.indexOf(base) === 0 ? location.pathname.slice(base.length) : "";
       location.replace(base + (rest ? "#/" + rest.replace(/\/+$/, "") : ""));
     })();
   </script>
 </head>
 <body>
-  <p>That page doesn't exist. <a href="/claude/">Go to Movi</a></p>
+  <p>That page doesn't exist. <a href="/movi/">Go to Movi</a></p>
 </body>
 </html>
