@@ -1,5 +1,5 @@
 import { $, esc, ICON, toast, debounce } from "../util.js";
-import { film, filmCount, searchFilms } from "../films.js";
+import { film, filmCount, searchFilms, allFilms, genreNames, posterUrl } from "../films.js";
 import { api } from "../api/index.js";
 import { S, loadSession, clearSession, rankedCount, updateMe, rankedIds, myRows, takeReturn } from "../state.js";
 import { cardHTML, userRowHTML, avatarHTML, confirmDialog } from "../ui.js";
@@ -105,14 +105,94 @@ export function signInWithGoogle(btn) {
     .finally(() => { btn.disabled = false; });
 }
 
+// The welcome screen's one product detail: a real pick between two popular films, shown close up.
+// Picking does nothing permanent; it shows in one tap what ranking on Movi feels like.
+let wPairs = null;
+let wPair = 0;
+function welcomePairs() {
+  if (wPairs) return wPairs;
+  // All ages: crowd-pleasers only, nothing tagged horror.
+  const ok = new Set(["Animated", "Family", "Adventure", "Fantasy", "Superhero", "Science Fiction", "Musical", "Sports"]);
+  const pool = allFilms().slice(0, 150).filter((f) => f.poster && genreNames(f).some((g) => ok.has(g)) && !genreNames(f).some((g) => g === "Horror" || g === "Slasher"));
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  wPairs = { pairs: [], wall: pool.slice(12, 24) };
+  for (let i = 0; i + 1 < 12; i += 2) wPairs.pairs.push([pool[i], pool[i + 1]]);
+  return wPairs;
+}
+const wFilmHTML = (f, i) => `
+  <button class="w-film" type="button" data-wpick="${i}" aria-pressed="false">
+    <span class="w-poster"><img src="${esc(posterUrl(f, "l"))}" alt="Poster for ${esc(f.title)} (${f.year})" width="500" height="750" ${i ? "" : 'fetchpriority="high"'}></span>
+    <span class="w-name">${esc(f.title)} <small>${f.year}</small></span>
+  </button>`;
+function welcomeStageHTML() {
+  const { pairs, wall } = welcomePairs();
+  if (!pairs.length) return "";
+  const [a, b] = pairs[wPair % pairs.length];
+  return `
+    <div class="w-stage">
+      <div class="w-far" aria-hidden="true">${wall.map((f) => `<img src="${esc(posterUrl(f, "s"))}" alt="" loading="lazy">`).join("")}</div>
+      <div class="w-pick" role="group" aria-labelledby="w-q">
+        <p class="w-q" id="w-q">Which did you like more?</p>
+        <div class="w-pair">${wFilmHTML(a, 0)}<span class="w-vs" aria-hidden="true">or</span>${wFilmHTML(b, 1)}</div>
+        <p class="w-said" id="w-said" aria-live="polite">This is all ranking is. Tap the one you liked more.</p>
+      </div>
+    </div>`;
+}
+function bindWelcomeStage(view) {
+  const stage = view.querySelector(".w-stage");
+  if (!stage) return;
+  let busy = false;
+  stage.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-wpick]");
+    if (!btn || busy) return;
+    busy = true;
+    const films = stage.querySelectorAll(".w-film");
+    films.forEach((b) => { const on = b === btn; b.classList.toggle("won", on); b.classList.toggle("lost", !on); b.setAttribute("aria-pressed", String(on)); });
+    const name = btn.querySelector(".w-name").firstChild.textContent.trim();
+    $("#w-said").textContent = `${name} goes higher. About five picks like that and a film finds its exact place in your list.`;
+    setTimeout(() => {
+      if (!stage.isConnected) return;
+      wPair++;
+      const next = document.createElement("div");
+      next.innerHTML = welcomeStageHTML();
+      const fresh = next.querySelector(".w-pair");
+      stage.querySelector(".w-pair").replaceWith(fresh);
+      busy = false;
+    }, 2600);
+  });
+}
+
+// The top bar's "Sign in" points at this same page, which changes nothing by itself:
+// on the welcome screen it switches the form to "Sign in" and moves focus there.
+document.addEventListener("click", (e) => {
+  const a = e.target.closest('a[href="#/welcome"], [data-wtab]');
+  if (!a || !document.querySelector(".welcome")) return;
+  e.preventDefault();
+  const tab = a.dataset.wtab || "signin";
+  if (authTab !== tab) { authTab = tab; renderWelcome($("#view")); }
+  const box = $("#join");
+  box?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  setTimeout(() => $("#auth-form")?.querySelector("input")?.focus({ preventScroll: true }), 350);
+});
+
 export function renderWelcome(view) {
   const demo = api.mode === "demo";
   view.innerHTML = `
     <div class="welcome">
+      <section class="w-hero" aria-labelledby="w-h1">
+        <div class="w-copy">
+          <h1 class="w-h1" id="w-h1">Rank every movie you've ever seen.</h1>
+          <p class="lead">Never pick a number again. Choose which of two films you liked more, and Movi turns your picks into 0–10 scores and a list that's truly yours.</p>
+          <div class="w-ctas">
+            <a class="btn primary lg" href="#join" data-wtab="signup">Create your free account</a>
+            <a class="linkish" href="#join" data-wtab="signin">I already have an account</a>
+          </div>
+        </div>
+        ${welcomeStageHTML()}
+      </section>
+      <section class="w-join" id="join" aria-labelledby="join-h">
       <div class="w-copy">
-        <span class="logo big">movi</span>
-        <h1>Rank every movie you've ever seen.</h1>
-        <p class="lead">Pick the film you liked more. Movi turns your picks into 0–10 scores and a ranked list.</p>
+        <h2 id="join-h" class="w-h2">${authTab === "signup" ? "Your list starts with one pick." : "Welcome back."}</h2>
         <ul class="w-feats">
           <li>${ICON.rank}<span><b>Head-to-head ranking</b>About 5 picks per film</span></li>
           <li>${ICON.users}<span><b>Friends and feed</b>See what friends rank</span></li>
@@ -122,7 +202,7 @@ export function renderWelcome(view) {
       </div>
       <div class="auth">
         ${api.supportsGoogle ? `<button class="btn google block" data-act="google">${GOOGLE_G} Continue with Google</button><div class="or"><span>or use email</span></div>` : ""}
-        <div class="seg" role="tablist"><button role="tab" class="${authTab === "signup" ? "on" : ""}" data-atab="signup">Create account</button><button role="tab" class="${authTab === "signin" ? "on" : ""}" data-atab="signin">Sign in</button></div>
+        <div class="seg" role="tablist"><button role="tab" aria-selected="${authTab === "signup"}" class="${authTab === "signup" ? "on" : ""}" data-atab="signup">Create account</button><button role="tab" aria-selected="${authTab === "signin"}" class="${authTab === "signin" ? "on" : ""}" data-atab="signin">Sign in</button></div>
         ${authTab === "signup" ? `
         <form id="auth-form" novalidate>
           <label>Your name<input name="display_name" maxlength="40" autocomplete="name" required placeholder="Alex Kim"></label>
@@ -144,7 +224,9 @@ export function renderWelcome(view) {
         <a class="linkish center-t" href="#/discover">Browse without an account</a>
         <p class="legal">By continuing, you agree to Movi's <a href="terms.html">Terms of service</a> and <a href="privacy.html">Privacy policy</a>.</p>
       </div>
+      </section>
     </div>`;
+  bindWelcomeStage(view);
   view.querySelectorAll("[data-atab]").forEach((b) => b.addEventListener("click", () => { authTab = b.dataset.atab; renderWelcome(view); }));
   const form = $("#auth-form");
   const err = $("#auth-err");

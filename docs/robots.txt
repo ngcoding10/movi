@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://ngcoding10.github.io/movi/sitemap.xml
+Sitemap: https://ngcoding10.github.io/movi/lists/sitemap.xml

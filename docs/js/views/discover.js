@@ -30,7 +30,7 @@ export async function renderDiscover(view) {
   const hero = !me
     ? `<div class="hero"><h1>Stop rating movies.<br>Start <em>ranking</em> them.</h1>
         <p>Pick the film you liked more and Movi builds your 0–10 scores. Compare with friends and find what to watch next.</p>
-        <div class="row"><a class="btn primary" href="#/welcome">Create account</a><a class="btn" href="#/search">Browse ${filmCount().toLocaleString()} films</a></div></div>`
+        <div class="row"><a class="btn primary" href="#/welcome">Create account</a><a class="btn" href="#/search">Browse ${filmCount().toLocaleString()} films</a><a class="btn ghost" href="lists/">Movie lists</a></div></div>`
     : n === 0
       ? `<div class="hero"><h1>Let's build your list, <em>${esc(me.display_name || me.username)}</em>.</h1>
           <p>Start with films you know well. Each takes a few seconds.</p>

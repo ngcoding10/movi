@@ -41,6 +41,7 @@
   <script src="config.js"></script>
 </head>
 <body>
+  <script>document.documentElement.classList.add("js")</script>
   <a class="skip" href="#view" data-act="skip-main">Skip to content</a>
   <header class="topbar">
     <button class="iconbtn backbtn" id="backbtn" data-act="back" aria-label="Back" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
@@ -51,9 +52,73 @@
   <nav class="tabbar" id="tabbar" aria-label="Tabs"></nav>
 
   <main id="view" class="view" tabindex="-1">
-    <div class="loading"><div class="reel"></div><p>Loading films…</p></div>
-    <noscript><p class="center-t">Movi needs JavaScript. Turn it on and reload.</p></noscript>
+    <div class="loading" role="status"><div class="reel"></div><p>Loading films…</p></div>
+    <!-- Shown when JavaScript is off (and to anything that reads the page without running it). -->
+    <section class="boot" aria-labelledby="boot-h">
+      <h1 id="boot-h">Rank every movie you've ever seen.</h1>
+      <p class="lead">Movi is a free movie ranking app. Instead of giving films stars, you pick which of two films you liked more, and Movi turns your picks into a 0–10 score for every film and a ranked list that's truly yours.</p>
+      <p class="boot-note">Ranking runs in your browser and needs JavaScript. Turn it on and reload, or read how Movi works below.</p>
+    </section>
   </main>
+
+  <section id="intro" class="intro" aria-label="About Movi">
+    <div class="intro-in">
+      <section class="i-sec" aria-labelledby="how-h">
+        <h2 id="how-h">How ranking works</h2>
+        <ol class="steps">
+          <li><b>Say how it felt.</b> After a film, choose <i>I loved it</i>, <i>It was fine</i> or <i>Didn't like it</i>. That puts it in one of three groups.</li>
+          <li><b>Pick the one you liked more.</b> Movi shows it next to a film you've already ranked in that group and asks which you liked more. Each answer halves the places it could go, so it takes about five picks to find its exact spot, even in a long list.</li>
+          <li><b>Get your scores.</b> A film's place becomes its score: loved films get 6.8 to 10, fine ones 3.4 to 6.7, and ones you didn't like 0 to 3.3. The top of each group gets its highest score, and every new film moves the others a little, so your scores always agree with each other.</li>
+        </ol>
+        <p class="i-note">Why not just give stars? Because a 4-star film from last week and a 4-star film from ten years ago rarely feel the same. Comparing two films is easier and more honest than inventing a number, and it keeps your whole list in order.</p>
+      </section>
+
+      <section class="i-sec" aria-labelledby="what-h">
+        <h2 id="what-h">What else Movi does</h2>
+        <ul class="i-grid">
+          <li><b>Friends and a feed.</b> Follow people and see what they rank, like and comment on.</li>
+          <li><b>Scores made for you.</b> For films you haven't seen, Movi predicts a score from friends whose taste matches yours.</li>
+          <li><b>Want to watch.</b> Save films for later, and send a recommendation to a friend.</li>
+          <li><b>To rank.</b> Paste a list of films you've seen, in any format, and rank them one after another.</li>
+          <li><b>Watch together.</b> Choose friends and Movi finds films that none of you has seen yet and you'd all like.</li>
+          <li><b>Streaks, goals and badges.</b> Set a yearly goal and keep a weekly streak going.</li>
+        </ul>
+      </section>
+
+      <aside class="ad-slot" aria-label="Advertisement"><span>Advertisement</span></aside>
+
+      <section class="i-sec" aria-labelledby="lists-h">
+        <h2 id="lists-h">Movie lists</h2>
+        <p>The biggest films of each year and genre, ready to rank.</p>
+        <ul class="i-links">
+          <li><a href="lists/movies-2025.html">Top movies of 2025</a></li>
+          <li><a href="lists/thrillers-2025.html">Top thrillers of 2025</a></li>
+          <li><a href="lists/comedies-2025.html">Top comedies of 2025</a></li>
+          <li><a href="lists/sci-fi-2025.html">Top sci-fi movies of 2025</a></li>
+          <li><a href="lists/movies-2026.html">Top movies of 2026</a></li>
+          <li><a href="lists/family-all-time.html">Top family movies of all time</a></li>
+          <li><a href="lists/">All movie lists</a></li>
+        </ul>
+      </section>
+
+      <section class="i-sec" aria-labelledby="faq-h">
+        <h2 id="faq-h">Questions</h2>
+        <div class="faq">
+          <details><summary>Is Movi free?</summary><p>Yes. Ranking, lists, friends and recommendations are all free.</p></details>
+          <details><summary>Do I need an account?</summary><p>No account is needed to browse films and lists. You need one to rank films, keep your lists and follow friends. Sign up with Google or with an email and password.</p></details>
+          <details><summary>How many films can I rank?</summary><p>Movi's database has more than 39,000 films, from silent classics to this year's releases. If you've seen it, it's probably there.</p></details>
+          <details><summary>Can I change a ranking later?</summary><p>Yes. Re-rank a film whenever your opinion changes, or remove it. Every other score adjusts to match.</p></details>
+          <details><summary>Who can see my rankings?</summary><p>Your profile and rankings are visible to other signed-in Movi members. Make your profile private in Settings and only followers you approve can see them.</p></details>
+          <details><summary>Can I take my data with me or delete it?</summary><p>Yes. Settings has <i>Export my data</i> (a JSON file of everything you've ranked) and <i>Delete account</i>, which removes it all.</p></details>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <footer class="site-foot">
+    <nav aria-label="Footer"><a href="lists/">Movie lists</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></nav>
+    <p>Film descriptions are from Wikipedia. Posters are from TMDB.</p>
+  </footer>
 
   <div id="sheet" class="sheet" hidden></div>
   <div id="modal" class="modal" hidden></div>

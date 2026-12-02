@@ -5,20 +5,43 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Page not found · Movi</title>
   <meta name="robots" content="noindex">
-  <style>
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #161616; color: #f2f0ee; font: 16px/1.5 system-ui, -apple-system, sans-serif; text-align: center; padding: 16px; }
-    a { color: #ff8589; font-weight: 600; }
-  </style>
+  <meta name="theme-color" content="#161616">
+  <link rel="icon" href="/movi/icon.svg" type="image/svg+xml">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Righteous&text=movi404&display=swap" rel="stylesheet">
   <script>
-    // Movi lives at one page; send stray links (for example /claude/u/name) to the matching in-app page.
+    // Movi is one page with in-app addresses after "#". A shared link without the "#"
+    // (for example /movi/u/name or /movi/film/12) is sent to the matching in-app page.
     (function () {
-      var base = "/claude/";
-      var rest = location.pathname.indexOf(base) === 0 ? location.pathname.slice(base.length) : "";
-      location.replace(base + (rest ? "#/" + rest.replace(/\/+$/, "") : ""));
+      var base = "/movi/";
+      var rest = location.pathname.indexOf(base) === 0 ? location.pathname.slice(base.length).replace(/\/+$/, "") : "";
+      if (/^(u|film|feed|discover|search|leaderboard|notifications|people|together|settings|welcome|onboarding)(\/|$)/.test(rest)) location.replace(base + "#/" + rest);
     })();
   </script>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; color: #f2f0ee; font: 16px/1.6 Poppins, system-ui, -apple-system, sans-serif;
+      background: radial-gradient(900px 520px at 15% -5%, rgba(255, 133, 137, .14), transparent 62%), #161616; }
+    main { max-width: 640px; }
+    .logo { font-family: Righteous, Poppins, sans-serif; font-size: 30px; text-decoration: none; background: linear-gradient(120deg, #ff8589, #d63a3f); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .big { font-family: Righteous, Poppins, sans-serif; font-size: clamp(110px, 28vw, 220px); line-height: .9; margin: 24px 0 8px; color: #2b2b2b; text-shadow: 10px 16px 30px rgba(0, 0, 0, .6), -1px -1px 0 rgba(255, 255, 255, .08); }
+    h1 { font-size: clamp(30px, 6vw, 48px); line-height: 1.05; letter-spacing: -.025em; margin: 0 0 12px; }
+    p { color: #d8d5d2; margin: 0 0 28px; }
+    .row { display: flex; flex-wrap: wrap; gap: 12px; }
+    a.btn { display: inline-flex; align-items: center; min-height: 48px; padding: 12px 24px; border-radius: 999px; font-weight: 600; text-decoration: none; background: #2b2b2b; color: #f2f0ee; }
+    a.btn.primary { background: #d63a3f; color: #fff; }
+    a.btn:hover { filter: brightness(1.1); }
+    :focus-visible { outline: 2px solid #ff8589; outline-offset: 3px; }
+  </style>
 </head>
 <body>
-  <p>That page doesn't exist. <a href="/claude/">Go to Movi</a></p>
+  <main>
+    <a class="logo" href="/movi/">movi</a>
+    <div class="big" aria-hidden="true">404</div>
+    <h1>This page isn't in our reel.</h1>
+    <p>The link may be old or mistyped. Every film is still there, ready to rank.</p>
+    <div class="row"><a class="btn primary" href="/movi/">Go to Movi</a><a class="btn" href="/movi/lists/">Browse movie lists</a></div>
+  </main>
 </body>
 </html>
