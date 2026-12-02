@@ -142,7 +142,7 @@ export function renderWelcome(view) {
         </form>`}
         ${demo ? `<div class="demo-note">${ICON.lock}<span><b>Demo mode.</b> Everything is saved only in this browser.</span></div>` : ""}
         <a class="linkish center-t" href="#/discover">Browse without an account</a>
-        <p class="legal">By continuing, you agree to Movi's <a href="terms.html">Terms of service</a> and <a href="privacy.html">Privacy policy</a>.</p>
+        <p class="legal">By continuing, you agree to Movi's <a href="terms.html">Terms of service</a> and <a href="privacy.html">Privacy policy</a>. <a href="about.html">About</a> · <a href="contact.html">Contact</a></p>
       </div>
     </div>`;
   view.querySelectorAll("[data-atab]").forEach((b) => b.addEventListener("click", () => { authTab = b.dataset.atab; renderWelcome(view); }));
@@ -257,7 +257,7 @@ export function renderSettings(view) {
       <h3>Your data</h3>
       <p class="muted">Download everything you've ranked, noted and saved.</p>
       <div class="settings"><button class="btn sm" data-act="export">Export data</button></div>
-      <p class="legal left">Read the <a href="privacy.html">Privacy policy</a> and <a href="terms.html">Terms of service</a>.</p>
+      <p class="legal left">Read the <a href="privacy.html">Privacy policy</a> and <a href="terms.html">Terms of service</a>, or see <a href="about.html">About</a> and <a href="contact.html">Contact</a>.</p>
     </div>
     <div class="panel-card form">
       <h3>Account</h3>
@@ -265,7 +265,7 @@ export function renderSettings(view) {
       <div class="settings"><button class="btn sm" data-act="sign-out">${ICON.logout} Sign out</button><button class="btn sm danger" data-act="delete-account">${ICON.trash} Delete my Movi data</button>
       ${demo ? `<button class="btn sm ghost" data-act="reset-demo">Reset demo data</button>` : ""}</div>
     </div>
-    <p class="muted small center-t">Film data from Wikipedia (CC BY-SA). Posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
+    <p class="muted small center-t">Film data from Wikipedia (CC BY-SA). Posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. <a href="about.html">Credits</a></p>`;
   const pf = $("#prof-form");
   pf.avatar_hue.addEventListener("input", () => { $("#av-prev").innerHTML = avatarHTML({ ...me, display_name: pf.display_name.value, avatar_hue: Number(pf.avatar_hue.value) }, 72); });
   pf.username.addEventListener("input", () => { pf.username.value = pf.username.value.toLowerCase().replace(/[^a-z0-9_.]/g, ""); });
