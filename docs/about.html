@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About Movi and film data credits</title>
+  <meta name="description" content="What Movi is, who runs it, and where its film information and posters come from.">
+  <link rel="canonical" href="https://ngcoding10.github.io/movi/about.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Movi">
+  <meta property="og:title" content="About Movi">
+  <meta property="og:description" content="What Movi is, who runs it, and where its film information and posters come from.">
+  <meta property="og:url" content="https://ngcoding10.github.io/movi/about.html">
+  <meta property="og:image" content="https://ngcoding10.github.io/movi/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#161616">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <script src="analytics.js" defer></script>
+  <style>
+    :root { --bg: #161616; --card: #222; --text: #f2f0ee; --text-2: #d8d5d2; --muted: #a8a5a2; --line: rgba(255,255,255,.07); --accent: #d63a3f; --accent-lt: #ff8589; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text-2); font: 16px/1.65 Poppins, system-ui, -apple-system, sans-serif; }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; }
+    .logo { font-family: Righteous, Poppins, sans-serif; font-size: 28px; line-height: 1; text-decoration: none; background: linear-gradient(120deg, var(--accent-lt), var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    h1 { color: var(--text); font-size: clamp(28px, 6vw, 36px); line-height: 1.2; letter-spacing: -.015em; margin: 32px 0 4px; }
+    h2 { color: var(--text); font-size: 19px; letter-spacing: -.01em; margin: 36px 0 8px; }
+    .updated { color: var(--muted); font-size: 14px; margin: 0 0 24px; }
+    .lead { background: var(--card); border-radius: 16px; padding: 16px 20px; color: var(--text); }
+    a { color: var(--accent-lt); }
+    ul { padding-left: 22px; } li { margin: 4px 0; }
+    b { color: var(--text); font-weight: 600; }
+    footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px 20px; }
+    .credit { display: flex; gap: 16px; align-items: center; background: var(--card); border-radius: 16px; padding: 16px 20px; }
+    .credit img { flex: none; width: 120px; height: auto; }
+    .credit p { margin: 0; }
+  </style>
+</head>
+<body>
+<main class="wrap">
+  <a class="logo" href="./">movi</a>
+  <h1>About Movi</h1>
+  <p class="lead">Movi is a free app for ranking the movies you've seen. Instead of giving stars, you pick which of two films you liked more, and Movi turns your picks into 0–10 scores and a ranked list. You can follow friends, compare taste and find what to watch next.</p>
+
+  <h2>Who runs it</h2>
+  <p>Movi is a small independent project. It is free to use and is supported by advertising. To get in touch, see the <a href="contact.html">contact page</a>.</p>
+
+  <h2>Film data and credits</h2>
+  <div class="credit">
+    <a href="https://www.themoviedb.org/" target="_blank" rel="noopener"><img src="tmdb-logo.svg" width="120" height="16" alt="TMDB (The Movie Database)"></a>
+    <p>This product uses the TMDB API but is not endorsed or certified by TMDB. Movie posters and some descriptions come from <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">The Movie Database (TMDB)</a>.</p>
+  </div>
+  <ul>
+    <li><b>Wikipedia:</b> film titles, years, genres, cast and most descriptions are adapted from Wikipedia articles, through the <a href="https://github.com/prust/wikipedia-movie-data" target="_blank" rel="noopener">Wikipedia movie data</a> collection. That text is available under the <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">Creative Commons Attribution-ShareAlike 4.0 licence</a>; Movi shortens and reformats it. Each film page links to its Wikipedia article.</li>
+    <li><b>Wikidata:</b> other names for films and how widely known they are come from <a href="https://www.wikidata.org/" target="_blank" rel="noopener">Wikidata</a> (CC0).</li>
+    <li><b>Posters</b> not available on TMDB are loaded from Wikimedia, as shown on the film's Wikipedia article.</li>
+    <li>Movie titles, posters and artwork belong to their respective owners. Scores and recommendations in Movi are opinions and estimates, not facts.</li>
+  </ul>
+
+  <h2>Fonts</h2>
+  <p>Movi uses the Poppins and Righteous typefaces, under the <a href="https://openfontlicense.org/" target="_blank" rel="noopener">SIL Open Font License</a>.</p>
+  <footer><a href="./">Back to Movi</a><a href="about.html">About</a><a href="contact.html">Contact</a><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms of service</a></footer>
+</main>
+</body>
+</html>

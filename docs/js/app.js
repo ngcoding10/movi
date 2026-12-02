@@ -109,7 +109,11 @@ let booted = false;
 // Pages visited inside the app this session, so the back arrow knows whether "back" stays in Movi.
 let inAppSteps = 0;
 window.addEventListener("hashchange", () => {
-  if (!booted) return;
+  if (!booted) {
+    // Left the early welcome page before the films arrived: show that something is coming.
+    if (earlyWelcome) view().innerHTML = spinnerHTML();
+    return;
+  }
   inAppSteps++;
   if (flowActive()) cancelRank();
   closeModal();
@@ -167,7 +171,13 @@ document.addEventListener("movi:posters", () => { fillMissingPosters(); refreshF
 document.addEventListener("movi:unread", () => current && renderShell(ROUTES[current.name]?.nav));
 document.addEventListener("movi:auth", () => current && renderShell(ROUTES[current.name]?.nav));
 document.addEventListener("movi:signedout", () => { clearSession(); go("#/welcome"); });
-document.addEventListener("movi:reroute", () => route());
+document.addEventListener("movi:reroute", () => { if (booted) route(); });
+// The backend started late (on the first tap) and found someone already signed in.
+document.addEventListener("movi:backend", async () => {
+  if (!booted || S.me || S.join) return;
+  await loadSession().catch(() => clearSession());
+  if (S.me || S.join) route();
+});
 
 // ---------------- Refresh after changes ----------------
 // Removed items shrink away while their neighbors slide into the gap.
@@ -344,26 +354,42 @@ function closeFilmView() {
 }
 
 // ---------------- Boot ----------------
+// The film database is large, so it downloads while the backend starts. A signed-out visitor
+// landing on the welcome page sees it straight away, since it needs no film data.
+let earlyWelcome = false;
+const filmsFailed = () => {
+  view().innerHTML = emptyHTML({ title: "Couldn't load the film database", text: "If you opened index.html directly from disk, run a local server instead: <code>python3 -m http.server</code> inside the <code>docs</code> folder, then visit localhost:8000." });
+};
+// Addresses the router sends a signed-out visitor to the welcome page from.
+const landsOnWelcome = (name) => name === "welcome" || (!ROUTES[name] && name !== "film" && name !== "join");
 async function boot() {
+  const films = loadFilms();
+  films.catch(() => {});
   try {
-    await loadFilms();
-  } catch {
-    view().innerHTML = emptyHTML({ title: "Couldn't load the film database", text: "If you opened index.html directly from disk, run a local server instead: <code>python3 -m http.server</code> inside the <code>docs</code> folder, then visit localhost:8000." });
-    return;
-  }
-  try {
-    await initApi();
+    await initApi({ filmsReady: films });
   } catch (e) {
+    if (!(await films.then(() => true, () => false))) return filmsFailed();
     view().innerHTML = emptyHTML({ title: "Couldn't connect to the server", text: `Check your connection and reload. (${esc(e.message)})`, action: `<button class="btn" onclick="location.reload()">Reload</button>` });
     return;
   }
   api.onChange = () => refreshUnread();
+  if (!api.uid && landsOnWelcome(parse().name)) {
+    earlyWelcome = true;
+    current = { name: "welcome", args: [], params: new URLSearchParams() };
+    await draw(current);
+  }
+  try {
+    await films;
+  } catch {
+    return filmsFailed();
+  }
   await loadSession().catch(() => clearSession());
   // New members land on onboarding from the home page only; a link to a specific page is respected.
   const atHome = ["", "#", "#/", "#/feed"].includes(location.hash);
   if (S.me && atHome && needsOnboarding() && S.me.ranked_count === 0 && !S.backlog.length) location.hash = "#/onboarding";
   booted = true;
-  await route();
+  // Still on the welcome page drawn early, still signed out: leave it (and anything typed) as it is.
+  if (!(earlyWelcome && !signedIn() && !S.join && landsOnWelcome(parse().name))) await route();
   setInterval(() => { if (document.visibilityState === "visible") refreshUnread(); }, 40000);
 }
 boot();

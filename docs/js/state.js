@@ -1,5 +1,5 @@
 // The signed-in user's data, cached in memory, plus the actions that change it.
-import { api } from "./api/index.js";
+import { api, markSession } from "./api/index.js";
 import { ORDER, scoreFor, listsFromRows, rowsWithScores, tasteMatch } from "./model.js";
 import { toast } from "./util.js";
 
@@ -24,6 +24,7 @@ export const S = {
 const skipKey = () => `movi.skip.${S.me?.id}`;
 
 export async function loadSession() {
+  if (api.mode === "firebase") markSession(!!api.uid);
   if (!api.uid) return clearSession();
   const uid = api.uid;
   const [me, rows, watch, follows] = await Promise.all([api.getProfile(uid), api.getRankings(uid), api.getWatchlist(uid), api.getFollows(uid)]);

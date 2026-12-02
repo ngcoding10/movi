@@ -7,13 +7,16 @@
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#161616">
   <link rel="icon" href="/movi/icon.svg" type="image/svg+xml">
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Righteous&text=movi404&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/movi/fonts/fonts.css">
   <script>
+    // (On its own domain the site sits at /, so the font link is fixed up below too.)
     // Movi is one page with in-app addresses after "#". A shared link without the "#"
     // (for example /movi/u/name or /movi/film/12) is sent to the matching in-app page.
     (function () {
-      var base = "/movi/";
+      // The site is at /movi/ on github.io and will be at / on its own domain.
+      var base = location.pathname.indexOf("/movi/") === 0 ? "/movi/" : "/";
+      window.MOVI_BASE = base;
+      if (base !== "/movi/") document.write('<link rel="stylesheet" href="/fonts/fonts.css">');
       var rest = location.pathname.indexOf(base) === 0 ? location.pathname.slice(base.length).replace(/\/+$/, "") : "";
       if (/^(u|film|feed|discover|search|leaderboard|notifications|people|together|settings|welcome|onboarding)(\/|$)/.test(rest)) location.replace(base + "#/" + rest);
     })();
@@ -43,5 +46,8 @@
     <p>The link may be old or mistyped. Every film is still there, ready to rank.</p>
     <div class="row"><a class="btn primary" href="/movi/">Go to Movi</a><a class="btn" href="/movi/lists/">Browse movie lists</a></div>
   </main>
+  <script>
+    if (window.MOVI_BASE !== "/movi/") document.querySelectorAll("a[href^='/movi/']").forEach(function (a) { a.setAttribute("href", a.getAttribute("href").slice(5)); });
+  </script>
 </body>
 </html>
