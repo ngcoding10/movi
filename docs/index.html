@@ -16,18 +16,20 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Movi: rank every movie you've seen">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Movi: stop rating movies, start ranking them">
+  <meta name="twitter:description" content="Pick which film you liked more and Movi builds your scores. Follow friends, compare taste, find what to watch next.">
+  <meta name="twitter:image" content="https://ngcoding10.github.io/movi/og-image.jpg">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Movi">
   <title>Movi: rank every movie you've seen</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="dns-prefetch" href="https://upload.wikimedia.org">
-  <!-- Righteous only draws the logo and big score numbers, so only those characters are downloaded. -->
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Righteous&text=movi0123456789.%25%E2%80%93-&display=swap" rel="stylesheet">
+  <!-- Fonts are served from this site (fonts/fonts.css); the two the first screen needs are fetched early. -->
+  <link rel="preload" href="fonts/poppins-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/poppins-600-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -38,7 +40,8 @@
   <link rel="modulepreload" href="js/data-version.js">
   <link rel="modulepreload" href="js/state.js">
   <link rel="modulepreload" href="js/api/index.js">
-  <script src="config.js"></script>
+  <script src="config.js" defer></script>
+  <script src="analytics.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#view" data-act="skip-main">Skip to content</a>
