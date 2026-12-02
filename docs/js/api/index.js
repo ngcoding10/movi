@@ -91,7 +91,8 @@ export async function initApi({ filmsReady = Promise.resolve() } = {}) {
   return api;
 }
 
-const WAKE_EVENTS = ["pointerdown", "keydown", "touchstart", "focusin"];
+// Real input only: the app moves focus itself (opening a film, for one), which must not count.
+const WAKE_EVENTS = ["pointerdown", "keydown", "touchstart"];
 
 // What signed-out Firebase answers anyway (see api/firebase.js), so a guest needs no backend for them.
 const EMPTY = {
