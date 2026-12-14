@@ -1,5 +1,5 @@
 import { $, esc, ICON, toast, debounce } from "../util.js";
-import { film, filmCount, searchFilms, allFilms, genreNames, posterUrl } from "../films.js";
+import { film, filmCount, filmsLoaded, searchFilms, allFilms, genreNames, posterUrl } from "../films.js";
 import { api } from "../api/index.js";
 import { S, loadSession, clearSession, rankedCount, updateMe, rankedIds, myRows, takeReturn } from "../state.js";
 import { cardHTML, userRowHTML, avatarHTML, confirmDialog } from "../ui.js";
@@ -126,6 +126,8 @@ const wFilmHTML = (f, i) => `
     <span class="w-name">${esc(f.title)} <small>${f.year}</small></span>
   </button>`;
 function welcomeStageHTML() {
+  // The welcome page is drawn before the film data arrives; the stage keeps its space and is filled in after.
+  if (!filmsLoaded()) return `<div class="w-stage" data-pending></div>`;
   const { pairs, wall } = welcomePairs();
   if (!pairs.length) return "";
   const [a, b] = pairs[wPair % pairs.length];
@@ -141,7 +143,7 @@ function welcomeStageHTML() {
 }
 function bindWelcomeStage(view) {
   const stage = view.querySelector(".w-stage");
-  if (!stage) return;
+  if (!stage || stage.hasAttribute("data-pending")) return;
   let busy = false;
   stage.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-wpick]");
@@ -161,6 +163,18 @@ function bindWelcomeStage(view) {
       busy = false;
     }, 2600);
   });
+}
+
+/** Once the film data has loaded, puts the pick into a welcome page that was drawn without it. */
+export function fillWelcomeStage() {
+  const view = $("#view");
+  const slot = view?.querySelector(".w-stage[data-pending]");
+  if (!slot || !filmsLoaded()) return;
+  const next = document.createElement("div");
+  next.innerHTML = welcomeStageHTML();
+  if (next.firstElementChild) slot.replaceWith(next.firstElementChild);
+  else slot.removeAttribute("data-pending");
+  bindWelcomeStage(view);
 }
 
 // The top bar's "Sign in" points at this same page, which changes nothing by itself:
