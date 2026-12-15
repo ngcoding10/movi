@@ -41,6 +41,8 @@ async function loadRestPosters(core) {
 
 export const genreFreq = (name) => DB.genreFreq[DB.genres.indexOf(name)] ?? 0.05;
 
+/** False until the film database has arrived; the welcome page can be drawn before it does. */
+export const filmsLoaded = () => DB !== null;
 export const filmCount = () => DB.films.length;
 /** Every film, most popular first. */
 export const allFilms = () => DB.byPop;

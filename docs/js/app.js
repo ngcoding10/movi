@@ -11,7 +11,7 @@ import { renderDiscover, renderSearch, drawResults, moreResults, refreshQuick, s
 import { renderLists, shareList } from "./views/lists.js";
 import { renderProfile, showFollows, shareProfile } from "./views/profile.js";
 import { renderLeaderboard, renderNotifications, renderPeople, renderTogether } from "./views/social.js";
-import { signInWithGoogle, shuffleOnboarding, renderWelcome, renderJoin, renderOnboarding, onboardingNext, onboardingDone, renderSettings, exportData, deleteAccount, forgotPassword, needsOnboarding } from "./views/account.js";
+import { signInWithGoogle, shuffleOnboarding, renderWelcome, fillWelcomeStage, renderJoin, renderOnboarding, onboardingNext, onboardingDone, renderSettings, exportData, deleteAccount, forgotPassword, needsOnboarding } from "./views/account.js";
 
 const view = () => $("#view");
 
@@ -383,6 +383,7 @@ async function boot() {
   } catch {
     return filmsFailed();
   }
+  fillWelcomeStage();
   await loadSession().catch(() => clearSession());
   // New members land on onboarding from the home page only; a link to a specific page is respected.
   const atHome = ["", "#", "#/", "#/feed"].includes(location.hash);
