@@ -726,8 +726,9 @@ html:not(.js) .loading, .js .boot { display: none; }
 .faq summary::after { content: "+"; font-size: 22px; font-weight: 400; color: var(--muted); transition: transform var(--dur-fast) var(--ease); }
 .faq details[open] summary::after { transform: rotate(45deg); }
 .faq details p { margin: 0; padding: 0 var(--space-5) var(--space-4); }
-/* Reserved for an ad between sections; never inside ranking. Empty until AdSense fills it. */
-.ad-slot { display: grid; place-items: center; min-height: 250px; margin: var(--space-5) 0; border-radius: var(--radius); border: 1px dashed var(--line-2); color: var(--dim); font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase; }
+/* Hidden until analytics.js puts an ad in it (class ad-on): an empty box would count against the site in AdSense review. */
+.ad-slot { display: none; }
+.ad-slot.ad-on { display: block; min-height: 250px; margin: var(--space-5) 0; }
 .site-foot { padding-top: var(--space-5); padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-sm); }
 .site-foot nav { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); }
 .site-foot nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-2); }
