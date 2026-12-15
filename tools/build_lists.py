@@ -149,6 +149,7 @@ HEAD = """<!doctype html>
   <link rel="preload" href="../fonts/poppins-400-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../fonts/fonts.css">
   <link rel="stylesheet" href="lists.css">
+  <script src="../analytics.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
