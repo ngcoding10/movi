@@ -1,19 +1,38 @@
-import { $, esc, hash, ICON } from "./util.js";
-import { film, posterUrl } from "./films.js";
+import { $, esc, ICON } from "./util.js";
+import { film, artwork, genreNames } from "./films.js";
+import { titlePosterHTML, posterGround } from "./title-poster.js";
 import { bucketForScore } from "./model.js";
 import { S, scoreOf, isWatch } from "./state.js";
 
 // Posters fade in the first time they load. Ones already seen this visit are drawn straight away,
 // so redrawing a list never makes its posters blink.
 const seenPosters = new Set();
+const brokenPosters = new Set();
 window.moviPoster = (img) => { seenPosters.add(img.getAttribute("src")); img.classList.add("in"); };
-const posterImg = (url) => `<img src="${esc(url)}"${seenPosters.has(url) ? ' class="in"' : ""} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="moviPoster(this)" onerror="this.remove()">`;
+// An image that can't be had gives way to Movi's own poster.
+window.moviPosterFailed = (img) => {
+  brokenPosters.add(img.getAttribute("src"));
+  const box = img.closest(".poster,.w-poster");
+  const f = box?.dataset.poster ? film(Number(box.dataset.poster)) : null;
+  if (f) box.innerHTML = titlePosterHTML(posterFacts(f));
+  else img.remove();
+};
+const posterImg = (url) => `<img src="${esc(url)}"${seenPosters.has(url) ? ' class="in"' : ""} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="moviPoster(this)" onerror="moviPosterFailed(this)">`;
+const posterFacts = (f) => ({ id: f.id, title: f.title, year: f.year, genres: genreNames(f) });
 
-export function posterHTML(f, size = "m") {
-  const h = hash(f.title) % 360;
-  const img = f.poster ? posterImg(posterUrl(f, size)) : "";
-  return `<div class="poster"><div class="fallback" aria-hidden="true" style="background:linear-gradient(160deg,hsl(${h} 45% 30%),hsl(${(h + 50) % 360} 55% 11%))">${esc(f.title)}<small>${f.year}</small></div>${img}</div>`;
+/** What goes inside a poster frame: the film's artwork, or the poster Movi draws for it. */
+export function posterInner(f, size = "m") {
+  const art = artwork(f, size);
+  // Not known yet: a plain card, filled in by fillMissingPosters.
+  if (art === undefined) return `<i class="wait" data-size="${size}" style="background:${posterGround(posterFacts(f))}"></i>`;
+  if (!art || brokenPosters.has(art.url)) return titlePosterHTML(posterFacts(f));
+  return art.kind === "poster" ? posterImg(art.url) : titlePosterHTML(posterFacts(f), { picture: posterImg(art.url) });
 }
+export const posterHTML = (f, size = "m") => `<div class="poster" data-poster="${f.id}">${posterInner(f, size)}</div>`;
+
+/** "1999", or "" for the films whose year nobody has recorded; and "Title (1999)". */
+export const yearText = (f) => (f.year ? String(f.year) : "");
+export const titleYear = (f) => (f.year ? `${f.title} (${f.year})` : f.title);
 
 export function scoreHTML(score, cls = "") {
   if (score == null) return "";
@@ -24,7 +43,7 @@ export function cardHTML(f, { acts = "", label = "" } = {}) {
   const s = S.me ? scoreOf(f.id) : null;
   const badge = s ? `<span class="badge ${s.b}">${s.score.toFixed(1)}</span>` : "";
   const rib = !s && S.me && isWatch(f.id) ? `<span class="ribbon" title="On your watchlist">${ICON.bookmark}</span>` : "";
-  return `<article class="card">${badge}${rib}<button class="hit" data-film="${f.id}" aria-label="${esc(f.title)} (${f.year})">${posterHTML(f)}<div class="meta"><div class="t">${esc(f.title)}</div><div class="y">${label || f.year}</div></div></button>${acts}</article>`;
+  return `<article class="card">${badge}${rib}<button class="hit" data-film="${f.id}" aria-label="${esc(titleYear(f))}">${posterHTML(f)}<div class="meta"><div class="t">${esc(f.title)}</div><div class="y">${label || yearText(f) || "Year unknown"}</div></div></button>${acts}</article>`;
 }
 
 export const railHTML = (films, opts) => `<div class="rail">${films.map((f) => cardHTML(f, opts?.(f))).join("")}</div>`;
@@ -32,7 +51,7 @@ export const railHTML = (films, opts) => `<div class="rail">${films.map((f) => c
 export const sectionHTML = (title, sub, body, link = "") =>
   `<section class="section"><div class="section-head"><div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ""}</div>${link}</div>${body}</section>`;
 
-export const emptyHTML = ({ title, text = "", action = "" }) => `<div class="empty"><h3>${title}</h3>${text ? `<p>${text}</p>` : ""}${action}</div>`;
+export const emptyHTML = ({ title, text = "", action = "" }) => `<div class="empty"><h2>${title}</h2>${text ? `<p>${text}</p>` : ""}${action}</div>`;
 
 export function avatarHTML(p, size = 40) {
   if (!p) return `<span class="avatar" style="--s:${size}px"></span>`;
@@ -154,14 +173,10 @@ export function confirmDialog({ title, text, ok = "Confirm", danger = false }) {
   });
 }
 
-// Fills in posters that arrived after a card was drawn (see films.js loadRestPosters).
+// Fills in posters that weren't known yet when a card was drawn (see films.js loadPosters).
 export function fillMissingPosters() {
-  document.querySelectorAll(".poster:not(:has(img))").forEach((el) => {
-    const host = el.closest("[data-film],[data-id]");
-    const id = Number(host?.dataset.film ?? host?.dataset.id);
-    const f = Number.isInteger(id) ? film(id) : null;
-    if (!f?.poster) return;
-    const small = el.closest(".rowi,.qa-row,.nposter,.crow,.mposter,.pposter");
-    el.insertAdjacentHTML("beforeend", posterImg(posterUrl(f, small ? "s" : "m")));
+  document.querySelectorAll("[data-poster] > .wait").forEach((el) => {
+    const f = film(Number(el.parentElement.dataset.poster));
+    if (f && artwork(f) !== undefined) el.parentElement.innerHTML = posterInner(f, el.dataset.size);
   });
 }

@@ -1,0 +1,23 @@
+/* Movi's own posters (js/title-poster.js), shared by the app and the list pages. Everything is sized against the
+   poster's own width (cqw), so the same markup works as a thumbnail and on the film page. */
+@font-face { font-family: "Movi Retro"; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/righteous-400-latin.woff2) format("woff2"); unicode-range: U+20-7E; }
+.poster, .pst, .w-poster { container-type: inline-size; }
+.tp { position: absolute; inset: 0; overflow: hidden; text-align: left; font-family: Poppins, system-ui, sans-serif; }
+.tp > svg, .tp > img { position: absolute; left: 0; top: 0; width: 100%; height: 63.4%; overflow: hidden; display: block; fill: none; stroke: none; }
+.tp > img { object-fit: cover; object-position: 50% 25%; }
+.tp > div { position: absolute; left: 0; right: 0; bottom: 0; height: 36.6%; box-sizing: border-box; padding: 5cqw 7cqw 6cqw; display: flex; flex-direction: column; justify-content: space-between; }
+.tp b { font-weight: 700; font-size: calc(var(--tp) * .5cqw); line-height: 1.06; letter-spacing: -.022em; color: inherit; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; margin-top: -.08em; padding-bottom: .1em; }
+.tp b span { white-space: nowrap; }
+.tp small { flex: none; font-size: max(6.4cqw, 9px); font-weight: 500; line-height: 1; margin: 0; opacity: .82; font-variant-numeric: tabular-nums; color: inherit; }
+.tp > u { display: none; }
+.tp-retro b { font-family: "Movi Retro", Poppins, sans-serif; font-weight: 400; letter-spacing: 0; }
+/* Silent films: a title card, centred inside a double rule. */
+.tp-card::after { content: ""; position: absolute; inset: 3.5cqw; border: max(.8cqw, 1px) solid currentColor; outline: max(.4cqw, 1px) solid currentColor; outline-offset: -2.8cqw; opacity: .6; pointer-events: none; }
+.tp-card > svg, .tp-card > img { left: 9cqw; top: 9cqw; width: calc(100% - 18cqw); height: 54%; }
+.tp-card > div { text-align: center; align-items: center; padding: 1cqw 11cqw 11cqw; }
+/* Thumbnails: the title stands next to them, so they carry the film's initials over the picture. */
+@container (max-width: 84px) {
+  .tp > svg, .tp > img { left: 0; top: 0; width: 100%; height: 72%; }
+  .tp > div, .tp-card::after { display: none; }
+  .tp > u { position: absolute; left: 0; right: 0; bottom: 0; height: 28%; display: grid; place-items: center; text-align: center; text-decoration: none; font-weight: 700; font-size: 30cqw; line-height: 1; letter-spacing: -.02em; }
+}

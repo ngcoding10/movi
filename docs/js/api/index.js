@@ -22,6 +22,7 @@
 // Rows use snake_case (user_id, film_id, display_name, created_at as ISO text, ...). Ids of posts,
 // comments, recommendations and notifications are opaque: pass them back exactly as given.
 import { wantsEmulator } from "../core.js";
+import { ensureFilms } from "../films.js";
 
 export let api = null;
 
@@ -57,19 +58,35 @@ async function mayHaveSession() {
   } catch { return false; }
 }
 
+// Calls whose rows name films. Their answer waits until those films are here (most are from the start; the rest
+// come in small files, see films.js), so every screen can draw what it gets.
+const NAMES_FILMS = ["getRankings", "getWatchlist", "getFeed", "getNotifications", "getRecsForMe", "getBacklog", "topFilms"];
+function withFilms(real) {
+  for (const name of NAMES_FILMS) {
+    const ask = real[name];
+    if (typeof ask !== "function") continue;
+    real[name] = async (...a) => {
+      const rows = await ask.apply(real, a);
+      if (Array.isArray(rows)) await ensureFilms(rows.map((r) => r?.film_id).filter(Number.isInteger));
+      return rows;
+    };
+  }
+  return real;
+}
+
 /** `filmsReady`: demo mode builds its sample community from the film database, so it waits for it. */
 export async function initApi({ filmsReady = Promise.resolve() } = {}) {
   const cfg = window.MOVI_CONFIG || {};
   const emulator = wantsEmulator("movi");
   if (!cfg.firebase && !emulator) {
     const [{ createDemoApi }] = await Promise.all([import("./demo.js"), filmsReady]);
-    api = await createDemoApi();
+    api = withFilms(await createDemoApi());
     return api;
   }
   let live = null;
   const loadLive = () => (live ||= (async () => {
     const { createFirebaseApi } = await import("./firebase.js");
-    const real = await createFirebaseApi({ config: cfg.firebase || null, appCheckSiteKey: cfg.appCheckSiteKey || null, emulator });
+    const real = withFilms(await createFirebaseApi({ config: cfg.firebase || null, appCheckSiteKey: cfg.appCheckSiteKey || null, emulator }));
     const signOut = real.signOut;
     real.signOut = async (...a) => { await signOut(...a); markSession(false); };
     const prev = api;

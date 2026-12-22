@@ -131,7 +131,7 @@ export function goalProgress(rows, goal) {
 export function badges({ rows, followers = 0, following = 0 }) {
   const n = rows.length;
   const genreSet = new Set(rows.flatMap((r) => genreNames(film(r.film_id))));
-  const decades = new Set(rows.map((r) => Math.floor(film(r.film_id).year / 10)));
+  const decades = new Set(rows.map((r) => Math.floor(film(r.film_id).year / 10)).filter(Boolean));
   const count = (fn) => rows.filter(fn).length;
   const st = streaks(rows);
   const defs = [
@@ -143,7 +143,7 @@ export function badges({ rows, followers = 0, following = 0 }) {
     ["fivehundred", "Projectionist", "Rank 500 films", n, 500],
     ["genres", "Genre hopper", "Rank films in 10 genres", genreSet.size, 10],
     ["decades", "Time traveler", "Rank films from 6 decades", decades.size, 6],
-    ["classics", "Golden age", "Rank 10 films from before 1960", count((r) => film(r.film_id).year < 1960), 10],
+    ["classics", "Golden age", "Rank 10 films from before 1960", count((r) => film(r.film_id).year && film(r.film_id).year < 1960), 10],
     ["loved", "Superfan", "Love 25 films", count((r) => r.bucket === "loved"), 25],
     ["critic", "Tough crowd", "Dislike 10 films", count((r) => r.bucket === "disliked"), 10],
     ["notes", "Critic's notebook", "Write 10 notes", count((r) => (r.note || "").trim()), 10],

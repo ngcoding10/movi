@@ -1,10 +1,11 @@
 import { $, esc, ICON, toast, copyText, today } from "./util.js";
-import { film, details, genreNames, posterUrl, allFilms } from "./films.js";
+import { film, isFilmId, ensureFilms, details, wikipediaSummary, genreNames, artwork, allFilms } from "./films.js";
+import { posterGround } from "./title-poster.js";
 import { BUCKETS, recScore, genreAffinity } from "./model.js";
 import { api } from "./api/index.js";
 import { sample, softmax } from "./variety.js";
 import { S, scoreOf, isWatch, rankedCount, followingIds, loadFriendRows, friendRowsFor, myRows, updateDetails, rankedIds } from "./state.js";
-import { posterHTML, railHTML, avatarHTML, userHref, scoreHTML, openLayer, closeLayer, openModal, closeModal, demoTag } from "./ui.js";
+import { posterHTML, railHTML, avatarHTML, userHref, scoreHTML, openLayer, closeLayer, openModal, closeModal, demoTag, titleYear, yearText } from "./ui.js";
 
 export const PLACES = ["Theater", "Streaming", "Home", "TV", "Plane", "Other"];
 
@@ -19,7 +20,7 @@ export function similarFilms(seed, limit = 14, { vary = false } = {}) {
     if (taken.has(f.id) || !f.g.length) continue;
     const overlap = f.g.filter((g) => seed.g.includes(g)).length;
     if (!overlap) continue;
-    out.push([f.pop / 20 + overlap * 2.5 - Math.abs(f.year - seed.year) / 12, f]);
+    out.push([f.pop / 20 + overlap * 2.5 - (seed.year ? Math.abs(f.year - seed.year) / 12 : 0), f]);
   }
   out.sort((a, b) => b[0] - a[0]);
   if (vary) return sample(softmax(out.slice(0, limit * 6)), limit);
@@ -42,13 +43,17 @@ export function recommendFor(limit = 18) {
 }
 
 export async function openFilm(id) {
-  const f = film(id);
-  if (!f) return;
-  current = { id, det: null, stats: null, others: null };
-  openLayer("#sheet", sheetHTML(f));
+  if (!isFilmId(id)) return;
+  const token = (current = { id, det: null, stats: null, others: null });
+  if (film(id).missing) {
+    openLayer("#sheet", waitingHTML());
+    await ensureFilms([id]);
+    if (current !== token) return;
+    if (film(id).missing) { $("#sheet").innerHTML = waitingHTML(true); $("#sheet .close").focus(); return; }
+  }
+  openLayer("#sheet", sheetHTML(film(id)));
   $("#sheet .panel").scrollTop = 0;
   bindDetails(id);
-  const token = current;
   const [det, stats, others] = await Promise.all([
     details(id),
     api.filmStats([id]).catch(() => new Map()),
@@ -57,7 +62,43 @@ export async function openFilm(id) {
   ]);
   if (current !== token) return;
   Object.assign(current, { det, stats: stats.get(id) || null, others });
+  // Where Movi holds no proper description, the opening of the film's Wikipedia article follows.
+  const short = det.href && det.plot.length < 120;
+  current.text = short ? "wait" : "";
   rerender();
+  if (!short) return;
+  const text = await wikipediaSummary(det.href);
+  if (current !== token) return;
+  current.text = text.length > det.plot.length ? text : "";
+  const box = $("#sheet .about");
+  if (box) box.outerHTML = aboutHTML(film(id), current);
+}
+
+// A film from outside the core that hasn't arrived yet (or can't).
+const waitingHTML = (failed = false) => `<div class="scrim" data-act="close-film"></div>
+  <div class="panel" role="dialog" aria-modal="true" aria-label="Film"><button class="close" data-act="close-film" aria-label="Close">${ICON.close}</button>
+    ${failed ? `<div class="empty"><h2>Couldn't load this film</h2><p>Check your connection and try again.</p><button class="btn" data-film="${current.id}">Try again</button></div>` : `<div class="loading" role="status"><div class="reel"></div><p>Loading film…</p></div>`}</div>`;
+
+const runtime = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`);
+const wikiUrl = (href) => `https://en.wikipedia.org/wiki/${encodeURIComponent(href)}`;
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Description, people and sources. Everything here comes from outside and is escaped. */
+function aboutHTML(f, { det, text = "" }) {
+  if (!det) return `<div class="about"><p class="plot skel" role="status" aria-label="Loading details"><i></i><i></i><i></i></p></div>`;
+  const live = text && text !== "wait" ? text : "";
+  const plot = live || det.plot;
+  const fromWiki = plot && det.href;
+  const about = !plot && det.about ? capital(det.about) + (/[.!?]$/.test(det.about) ? "" : ".") : "";
+  const line = (label, names) => (names.length ? `<p class="cast"><b>${label}</b> ${esc(names.join(", "))}</p>` : "");
+  const pic = f.art && artwork(f)?.url.includes("/commons/") && det.credit;
+  const file = pic && `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(f.art.slice(5))}`;
+  return `<div class="about">
+    ${plot || about ? `<p class="plot" dir="auto">${esc(plot || about)}</p>` : text === "wait" ? `<p class="plot skel" role="status" aria-label="Loading description"><i></i><i></i><i></i></p>` : `<p class="plot muted">${det.failed ? "Couldn't load the details. Check your connection." : "No description yet."}</p>`}
+    ${line(det.directors.length > 1 ? "Directors" : "Director", det.directors)}${line("Starring", det.cast.slice(0, 8))}
+    <p class="src">${det.href ? `<a class="wiki" href="${wikiUrl(det.href)}" target="_blank" rel="noopener">${fromWiki ? "Read more on Wikipedia" : "Wikipedia article"}</a>` : ""}
+      ${fromWiki ? `<small>Description from Wikipedia, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener license">CC BY-SA 4.0</a></small>` : ""}
+      ${pic ? `<small>Picture: <a href="${file}" target="_blank" rel="noopener">${esc([det.credit[1], det.credit[0]].filter(Boolean).join(", "))}</a>, Wikimedia Commons</small>` : ""}</p></div>`;
 }
 
 export function refreshFilm() {
@@ -65,7 +106,7 @@ export function refreshFilm() {
 }
 // Background posters arrived: redraw the open film page only if its poster was missing.
 export function refreshFilmPoster() {
-  if (current && !$("#sheet").hidden && film(current.id).poster && !$("#sheet .film .poster img")) rerender();
+  if (current && !$("#sheet").hidden && $("#sheet .film .poster > .wait")) rerender();
 }
 export const sheetFilmId = () => (!$("#sheet").hidden && current ? current.id : null);
 
@@ -94,9 +135,8 @@ export function closeFilm() {
 }
 
 function sheetHTML(f, data = null, animate = true) {
-  const det = data?.det;
   const s = S.me ? scoreOf(f.id) : null;
-  const img = posterUrl(f, "s");
+  const art = artwork(f, "s");
   const anim = animate ? "" : ' style="animation:none"';
   const entry = S.me ? S.entries.get(f.id) : null;
 
@@ -127,9 +167,6 @@ function sheetHTML(f, data = null, animate = true) {
          <button class="btn" data-act="recommend" data-id="${f.id}">${ICON.send} Recommend</button>
          <button class="btn icon" data-act="share-film" data-id="${f.id}" aria-label="Share">${ICON.share}</button>`;
 
-  const plot = det ? (det.plot ? `<p class="plot">${esc(det.plot)}</p>` : `<p class="plot muted">No summary available.</p>`) : `<p class="plot skel" role="status" aria-label="Loading details"><i></i><i></i><i></i></p>`;
-  const cast = det?.cast?.length ? `<p class="cast"><b>Starring</b> ${esc(det.cast.slice(0, 8).join(", "))}</p>` : "";
-  const wiki = det?.href ? `<a class="wiki" href="https://en.wikipedia.org/wiki/${encodeURI(det.href)}" target="_blank" rel="noopener">Read more on Wikipedia</a>` : "";
   const global = data?.stats
     ? `<div class="statline"><span>${ICON.globe}</span><b>${Number(data.stats.avg_score).toFixed(1)}</b> average from ${data.stats.n} member${data.stats.n == 1 ? "" : "s"}</div>`
     : data ? `<div class="statline muted"><span>${ICON.globe}</span>No one has ranked this yet</div>` : "";
@@ -148,12 +185,12 @@ function sheetHTML(f, data = null, animate = true) {
   const more = data ? (data.more ||= similarFilms(f, 14, { vary: true })) : [];
   return `<div class="scrim" data-act="close-film"${anim}></div>
     <div class="panel" role="dialog" aria-modal="true" aria-label="${esc(f.title)}"${anim}>
-      ${img ? `<div class="backdrop"><img src="${esc(img)}" alt="" referrerpolicy="no-referrer" onload="this.classList.add('in')" onerror="this.remove()"></div>` : ""}
+      <div class="backdrop" style="--ground:${posterGround({ id: f.id, title: f.title, year: f.year, genres: genreNames(f) })}">${art ? `<img src="${esc(art.url)}" alt="" referrerpolicy="no-referrer" onload="this.classList.add('in')" onerror="this.remove()">` : ""}</div>
       <button class="close" data-act="close-film" aria-label="Close">${ICON.close}</button>
       <div class="film">${posterHTML(f, "l")}
         <div class="fhead"><h2>${esc(f.title)}</h2>
-          <div class="facts"><span class="tag">${f.year}</span>${genreNames(f).map((g) => `<span class="tag">${esc(g)}</span>`).join("")}</div></div>
-        <div class="body">${yours}<div class="acts">${acts}</div>${global}${plot}${cast}${wiki}</div></div>
+          <div class="facts"><span class="tag">${yearText(f) || "Year unknown"}</span>${data?.det?.minutes ? `<span class="tag">${runtime(data.det.minutes)}</span>` : ""}${(data?.det?.countries || []).map((c) => `<span class="tag">${esc(c)}</span>`).join("")}${genreNames(f).map((g) => `<span class="tag">${esc(g)}</span>`).join("")}</div></div>
+        <div class="body">${yours}<div class="acts">${acts}</div>${global}${aboutHTML(f, data || {})}</div></div>
       ${people}
       ${more.length ? `<div class="film-more"><div class="section-head"><h2>More like this</h2></div>${railHTML(more)}</div>` : ""}
     </div>`;
@@ -238,7 +275,7 @@ export async function shareFilm(filmId) {
   const f = film(filmId);
   const s = S.me ? scoreOf(filmId) : null;
   const url = `${location.origin}${location.pathname}#/film/${filmId}`;
-  const text = s ? `I gave ${f.title} (${f.year}) a ${s.score.toFixed(1)} on Movi` : `${f.title} (${f.year}) on Movi`;
+  const text = s ? `I gave ${titleYear(f)} a ${s.score.toFixed(1)} on Movi` : `${titleYear(f)} on Movi`;
   try {
     if (navigator.share) return await navigator.share({ title: f.title, text, url });
   } catch (e) {

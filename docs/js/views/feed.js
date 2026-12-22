@@ -3,7 +3,7 @@ import { film } from "../films.js";
 import { BUCKETS, streaks, goalProgress } from "../model.js";
 import { api } from "../api/index.js";
 import { S, followingIds, myRows, scoreOf, isWatch } from "../state.js";
-import { posterHTML, avatarHTML, nameHTML, scoreHTML, emptyHTML, userRowHTML, demoTag, withTransition } from "../ui.js";
+import { posterHTML, avatarHTML, nameHTML, scoreHTML, emptyHTML, userRowHTML, demoTag, withTransition, yearText } from "../ui.js";
 
 let feedTab = "following";
 let cursor = null;
@@ -31,7 +31,7 @@ export async function renderFeed(view) {
           <button class="btn primary block desktop-only" data-act="quick-add">${ICON.plus} Rank a film</button>
           ${S.backlog.length ? `<a class="btn block" href="#/lists/torank">${ICON.list} ${S.backlog.length} film${S.backlog.length === 1 ? "" : "s"} to rank</a>` : ""}
         </div>
-        <div class="panel-card" id="suggest"><h3>People to follow</h3><div class="skel-rows" role="status" aria-label="Loading"><i></i><i></i><i></i></div></div>
+        <div class="panel-card" id="suggest"><h2>People to follow</h2><div class="skel-rows" role="status" aria-label="Loading"><i></i><i></i><i></i></div></div>
       </aside>
     </div>`;
   view.querySelectorAll("[data-feedtab]").forEach((b) => b.addEventListener("click", () => { feedTab = b.dataset.feedtab; withTransition(() => renderFeed(view)); }));
@@ -78,7 +78,7 @@ export function postHTML(a) {
   const verb = a.kind === "ranked"
     ? `ranked <a class="ftitle" data-film="${f.id}" href="#/film/${f.id}">${esc(f.title)}</a>`
     : `wants to watch <a class="ftitle" data-film="${f.id}" href="#/film/${f.id}">${esc(f.title)}</a>`;
-  const meta = a.kind === "ranked" && a.bucket ? `<small>${BUCKETS[a.bucket].short} · ${f.year}</small>` : `<small>${f.year}</small>`;
+  const meta = a.kind === "ranked" && a.bucket ? `<small>${BUCKETS[a.bucket].short}${f.year ? ` · ${f.year}` : ""}</small>` : `<small>${yearText(f)}</small>`;
   const myS = S.me ? scoreOf(f.id) : null;
   const saveBtn = S.me && !mine && !myS
     ? `<button class="pbtn ${isWatch(f.id) ? "on" : ""}" data-act="${isWatch(f.id) ? "unwatch" : "watch"}" data-id="${f.id}" aria-label="Watchlist">${ICON.bookmark}<span>${isWatch(f.id) ? "Saved" : "Save"}</span></button>`
@@ -165,7 +165,7 @@ async function loadSuggestions() {
   if (!box) return;
   const exclude = new Set([S.me.id, ...S.following]);
   const ps = (await api.listProfiles({ limit: 40 })).filter((p) => !exclude.has(p.id)).slice(0, 5);
-  box.innerHTML = `<h3>People to follow</h3>${ps.length ? ps.map((p) => userRowHTML(p, followBtnHTML(p), `${p.ranked_count} ranked`)).join("") : `<p class="muted">You're following everyone.</p>`}
+  box.innerHTML = `<h2>People to follow</h2>${ps.length ? ps.map((p) => userRowHTML(p, followBtnHTML(p), `${p.ranked_count} ranked`)).join("") : `<p class="muted">You're following everyone.</p>`}
     <a class="link" href="#/people">See all</a>`;
 }
 

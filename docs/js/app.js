@@ -168,6 +168,12 @@ function renderShell(active) {
   document.body.classList.toggle("guest", !me);
 }
 document.addEventListener("movi:posters", () => { fillMissingPosters(); refreshFilmPoster(); });
+// Films that couldn't be loaded before have arrived (the connection is back): show them properly.
+document.addEventListener("movi:films", () => {
+  if (!booted || !current || flowActive()) return;
+  if (["feed", "lists", "u", "notifications"].includes(current.name)) rerender();
+  if (sheetFilmId() != null && $("#sheet .empty")) openFilm(sheetFilmId());
+});
 document.addEventListener("movi:unread", () => current && renderShell(ROUTES[current.name]?.nav));
 document.addEventListener("movi:auth", () => current && renderShell(ROUTES[current.name]?.nav));
 document.addEventListener("movi:signedout", () => { clearSession(); go("#/welcome"); });

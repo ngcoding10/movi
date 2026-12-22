@@ -1,9 +1,9 @@
 import { $, esc, ICON, toast, copyText } from "../util.js";
-import { film } from "../films.js";
+import { film, ensureFilms } from "../films.js";
 import { rowsWithScores, tasteMatch, tasteStats, archetype, streaks, goalProgress, badges } from "../model.js";
 import { api } from "../api/index.js";
 import { S, myRows } from "../state.js";
-import { avatarHTML, cardHTML, emptyHTML, spinnerHTML, sectionHTML, scoreHTML, posterHTML, railHTML, userRowHTML, openModal, demoTag } from "../ui.js";
+import { avatarHTML, cardHTML, emptyHTML, spinnerHTML, sectionHTML, scoreHTML, posterHTML, railHTML, userRowHTML, openModal, demoTag, yearText } from "../ui.js";
 import { postHTML, followBtnHTML } from "./feed.js";
 import { listRowsHTML, filterRows, listControlsHTML, bindListControls } from "./lists.js";
 
@@ -77,6 +77,7 @@ export async function renderProfile(view, username, tab = "rankings") {
     const items = await api.getFeed({ userIds: [p.id], limit: 30 });
     box.innerHTML = items.length ? `<div class="posts">${items.map(postHTML).join("")}</div>` : emptyHTML({ title: "No activity yet" });
   } else if (tab === "taste") {
+    await ensureFilms(rows.map((r) => r.film_id));
     box.innerHTML = tasteHTML(rows, p, { followers: followers.length, following: following.length, own });
   } else if (tab === "compare") {
     box.innerHTML = compareHTML(rows, p, match);
@@ -95,7 +96,7 @@ function tasteHTML(rows, p, { followers, following, own }) {
   const stats = tasteStats(rows);
   const maxG = Math.max(1, ...stats.map((e) => e.n));
   const dec = new Map();
-  rows.forEach((r) => { const d = Math.floor(film(r.film_id).year / 10) * 10; dec.set(d, (dec.get(d) || 0) + 1); });
+  rows.forEach((r) => { const d = Math.floor(film(r.film_id).year / 10) * 10; if (d) dec.set(d, (dec.get(d) || 0) + 1); });
   const decs = [...dec].sort((a, b) => b[0] - a[0]);
   const maxD = Math.max(1, ...decs.map((d) => d[1]));
   const places = new Map();
@@ -128,7 +129,7 @@ function compareHTML(rows, p, match) {
   const row = (c) => {
     const f = film(c.id);
     const d = Math.abs(c.them - c.me);
-    return `<button class="crow" data-film="${f.id}">${posterHTML(f, "s")}<span class="t">${esc(f.title)}<small>${f.year}</small></span><span class="cs"><small>${name}</small>${scoreHTML(c.them)}</span><span class="cs"><small>You</small>${scoreHTML(c.me)}</span><span class="cd ${d < 1 ? "agree" : d > 3 ? "clash" : ""}">${d < 1 ? "Agree" : `±${d.toFixed(1)}`}</span></button>`;
+    return `<button class="crow" data-film="${f.id}">${posterHTML(f, "s")}<span class="t">${esc(f.title)}<small>${yearText(f)}</small></span><span class="cs"><small>${name}</small>${scoreHTML(c.them)}</span><span class="cs"><small>You</small>${scoreHTML(c.me)}</span><span class="cd ${d < 1 ? "agree" : d > 3 ? "clash" : ""}">${d < 1 ? "Agree" : `±${d.toFixed(1)}`}</span></button>`;
   };
   const agree = [...common].sort((a, b) => Math.abs(a.them - a.me) - Math.abs(b.them - b.me)).slice(0, 8);
   const clash = [...common].sort((a, b) => Math.abs(b.them - b.me) - Math.abs(a.them - a.me)).filter((c) => Math.abs(c.them - c.me) >= 1.5).slice(0, 8);

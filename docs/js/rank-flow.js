@@ -1,9 +1,10 @@
 import { $, esc, ICON, toast, debounce, today } from "./util.js";
-import { film, searchFilms, filmCount } from "./films.js";
+import { film, ensureFilms, filmCount } from "./films.js";
+import { searchAll } from "./tail.js";
 import { BUCKETS, ORDER } from "./model.js";
 import { api } from "./api/index.js";
 import { S, scoreOf, rankedCount, detachRanking, restoreLists, commitRanking, updateDetails } from "./state.js";
-import { posterHTML, openLayer, closeLayer, openModal, closeModal, scoreHTML, reduceMotion } from "./ui.js";
+import { posterHTML, openLayer, closeLayer, openModal, closeModal, scoreHTML, reduceMotion, yearText } from "./ui.js";
 import { detailsFormHTML, readDetails, bindWhereChips, recommendFor } from "./film-sheet.js";
 
 let F = null;
@@ -23,7 +24,16 @@ let onDone = null;
 export const flowActive = () => !!F;
 export function setFlowDoneHandler(fn) { onDone = fn; }
 
-export function startRank(id) {
+export async function startRank(id) {
+  if (film(id).missing) {
+    await ensureFilms([id]);
+    if (film(id).missing) {
+      toast("Couldn't load that film. Check your connection and try again.");
+      if (queue.length) return startRank(queue.shift());
+      queueTotal = 0;
+      return closeLayer("#flow");
+    }
+  }
   const { prev, place } = detachRanking(id);
   F = { id, prev, wasRanked: !!place, prevBucket: place?.b ?? null, step: "feel", bucket: null, lo: 0, hi: 0, history: [], comps: 0, max: 0, busy: false, against: [] };
   openLayer("#flow", "");
@@ -150,9 +160,9 @@ function render() {
     const dots = Array.from({ length: F.max }, (_, i) => `<i class="${i < F.comps ? "on" : ""}"></i>`).join("");
     body = `<h2>Which did you like more?</h2><p class="sub keys">Or press ← →</p>
       <div class="center"><div class="duel">
-        <button class="pick" id="pick-new" data-act="pick-new">${posterHTML(f, "l")}<div class="t">${esc(f.title)}</div><div class="y">${f.year}</div><span class="new">New</span></button>
+        <button class="pick" id="pick-new" data-act="pick-new">${posterHTML(f, "l")}<div class="t">${esc(f.title)}</div><div class="y">${yearText(f)}</div><span class="new">New</span></button>
         <div class="vs">VS</div>
-        <button class="pick" id="pick-old" data-act="pick-old">${posterHTML(opp, "l")}<div class="t">${esc(opp.title)}</div><div class="y">${opp.year} · your ${scoreOf(opp.id).score.toFixed(1)}</div></button>
+        <button class="pick" id="pick-old" data-act="pick-old">${posterHTML(opp, "l")}<div class="t">${esc(opp.title)}</div><div class="y">${opp.year ? `${opp.year} · ` : ""}your ${scoreOf(opp.id).score.toFixed(1)}</div></button>
       </div><div class="dots" aria-label="Comparison ${F.comps + 1} of about ${F.max}">${dots}</div></div>
       <div class="flow-foot"><button class="btn ghost sm" data-act="undo">${ICON.undo} Back</button><button class="btn sm" data-act="tie">Too close to call</button></div>`;
   } else if (F.step === "saving") {
@@ -229,15 +239,22 @@ export function quickAdd() {
   const out = dlg.querySelector("#qa-results");
   // Before typing: a fresh, personalized set every time the box opens (and on Shuffle).
   let suggestions = recommendFor(12);
+  let stop = null;
   const draw = () => {
+    stop?.();
     const q = input.value.trim();
-    const films = q ? searchFilms({ q }).slice(0, 30) : suggestions;
+    if (!q) return show(suggestions, "done", "");
+    stop = searchAll({ q }, (films, state) => { if (out.isConnected) show(films.slice(0, 30), state, q); });
+  };
+  const show = (films, state, q) => {
+    const held = out.contains(document.activeElement) ? document.activeElement.dataset.id : null;
     out.innerHTML = (q ? "" : `<div class="qa-head"><p class="muted qa-hint">Suggested</p><button type="button" class="btn sm ghost" id="qa-shuffle">${ICON.repeat} Shuffle</button></div>`) + (films.length
       ? films.map((f) => {
           const s = scoreOf(f.id);
-          return `<button class="qa-row" data-act="qa-pick" data-id="${f.id}">${posterHTML(f, "s")}<span><b>${esc(f.title)}</b><small>${f.year}${s ? " · in your list" : ""}</small></span>${s ? scoreHTML(s.score) : `<span class="qa-go">${ICON.rank}</span>`}</button>`;
+          return `<button class="qa-row" data-act="qa-pick" data-id="${f.id}">${posterHTML(f, "s")}<span><b>${esc(f.title)}</b><small>${[yearText(f), s ? "in your list" : ""].filter(Boolean).join(" · ")}</small></span>${s ? scoreHTML(s.score) : `<span class="qa-go">${ICON.rank}</span>`}</button>`;
         }).join("")
-      : `<p class="muted qa-hint">No films match “${esc(q)}”.</p>`);
+      : `<p class="muted qa-hint">${state === "more" ? "Searching…" : state === "partial" ? "No match among the best-known films, and the full catalogue can't be reached right now." : `No films match “${esc(q)}”.`}</p>`);
+    if (held) out.querySelector(`[data-id="${held}"]`)?.focus();
   };
   input.addEventListener("input", debounce(draw, 120));
   out.addEventListener("click", (e) => {

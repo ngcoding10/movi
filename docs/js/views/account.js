@@ -1,8 +1,8 @@
 import { $, esc, ICON, toast, debounce } from "../util.js";
-import { film, filmCount, filmsLoaded, searchFilms, allFilms, genreNames, posterUrl } from "../films.js";
+import { film, filmCount, filmsLoaded, searchFilms, allFilms, genreNames, freeArtOnly } from "../films.js";
 import { api } from "../api/index.js";
 import { S, loadSession, clearSession, rankedCount, updateMe, rankedIds, myRows, takeReturn } from "../state.js";
-import { cardHTML, userRowHTML, avatarHTML, confirmDialog } from "../ui.js";
+import { cardHTML, userRowHTML, avatarHTML, confirmDialog, posterInner, yearText } from "../ui.js";
 import { followBtnHTML } from "./feed.js";
 import { sample, byPopularity } from "../variety.js";
 
@@ -114,7 +114,7 @@ function welcomePairs() {
   // All ages: crowd-pleasers only, nothing dark or violent.
   const no = new Set(["Horror", "Slasher", "Thriller", "Crime", "War", "Noir"]);
   const ok = new Set(["Animated", "Family", "Adventure", "Fantasy", "Superhero", "Science Fiction", "Musical", "Sports"]);
-  const pool = allFilms().slice(0, 150).filter((f) => f.poster && genreNames(f).some((g) => ok.has(g)) && !genreNames(f).some((g) => no.has(g)));
+  const pool = allFilms().slice(0, 150).filter((f) => genreNames(f).some((g) => ok.has(g)) && !genreNames(f).some((g) => no.has(g)));
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   wPairs = { pairs: [], wall: pool.slice(12, 24) };
   for (let i = 0; i + 1 < 12; i += 2) wPairs.pairs.push([pool[i], pool[i + 1]]);
@@ -122,8 +122,8 @@ function welcomePairs() {
 }
 const wFilmHTML = (f, i) => `
   <button class="w-film" type="button" data-wpick="${i}" aria-pressed="false">
-    <span class="w-poster"><img src="${esc(posterUrl(f, "l"))}" alt="Poster for ${esc(f.title)} (${f.year})" width="500" height="750" ${i ? "" : 'fetchpriority="high"'}></span>
-    <span class="w-name">${esc(f.title)} <small>${f.year}</small></span>
+    <span class="w-poster" data-poster="${f.id}">${posterInner(f, "l")}</span>
+    <span class="w-name">${esc(f.title)} <small>${yearText(f)}</small></span>
   </button>`;
 function welcomeStageHTML() {
   // The welcome page is drawn before the film data arrives; the stage keeps its space and is filled in after.
@@ -133,7 +133,7 @@ function welcomeStageHTML() {
   const [a, b] = pairs[wPair % pairs.length];
   return `
     <div class="w-stage">
-      <div class="w-far" aria-hidden="true">${wall.map((f) => `<img src="${esc(posterUrl(f, "s"))}" alt="" loading="lazy">`).join("")}</div>
+      <div class="w-far" aria-hidden="true">${wall.map((f) => `<div class="poster" data-poster="${f.id}">${posterInner(f, "s")}</div>`).join("")}</div>
       <div class="w-pick" role="group" aria-labelledby="w-q">
         <p class="w-q" id="w-q">Which did you like more?</p>
         <div class="w-pair">${wFilmHTML(a, 0)}<span class="w-vs" aria-hidden="true">or</span>${wFilmHTML(b, 1)}</div>
@@ -334,7 +334,7 @@ export function renderSettings(view) {
   const demo = api.mode === "demo";
   view.innerHTML = `<div class="list-head"><h1>Settings</h1></div>
     <form class="panel-card form" id="prof-form">
-      <h3>Profile</h3>
+      <h2>Profile</h2>
       <div class="av-edit"><span id="av-prev">${avatarHTML(me, 72)}</span><label>Avatar color<input type="range" name="avatar_hue" min="0" max="359" value="${me.avatar_hue}"></label></div>
       <label>Name<input name="display_name" maxlength="40" value="${esc(me.display_name)}" required></label>
       <label>Username<span class="field"><span class="at">@</span><input name="username" maxlength="20" value="${esc(me.username)}" pattern="[a-z0-9_.]{3,20}" required></span></label>
@@ -345,24 +345,24 @@ export function renderSettings(view) {
       <button class="btn primary">Save</button>
     </form>
     ${api.canChangePassword ? `<form class="panel-card form" id="pw-form" novalidate>
-      <h3>Password</h3>
+      <h2>Password</h2>
       <label>New password<input name="password" type="password" minlength="6" autocomplete="new-password" required></label>
       <p class="form-err" id="pw-err" role="alert"></p>
       <button class="btn">Update password</button>
-    </form>` : demo ? "" : `<div class="panel-card form"><h3>Password</h3><p class="muted">You sign in with Google, so there's no Movi password to change.</p></div>`}
+    </form>` : demo ? "" : `<div class="panel-card form"><h2>Password</h2><p class="muted">You sign in with Google, so there's no Movi password to change.</p></div>`}
     <div class="panel-card form">
-      <h3>Your data</h3>
+      <h2>Your data</h2>
       <p class="muted">Download everything you've ranked, noted and saved.</p>
       <div class="settings"><button class="btn sm" data-act="export">Export data</button></div>
       <p class="legal left">Read the <a href="privacy.html">Privacy policy</a> and <a href="terms.html">Terms of service</a>, or see <a href="about.html">About</a> and <a href="contact.html">Contact</a>.</p>
     </div>
     <div class="panel-card form">
-      <h3>Account</h3>
+      <h2>Account</h2>
       <p class="muted">${demo ? "Demo mode: this account lives only in this browser." : "Signed in to Movi."}</p>
       <div class="settings"><button class="btn sm" data-act="sign-out">${ICON.logout} Sign out</button><button class="btn sm danger" data-act="delete-account">${ICON.trash} Delete my Movi data</button>
       ${demo ? `<button class="btn sm ghost" data-act="reset-demo">Reset demo data</button>` : ""}</div>
     </div>
-    <p class="muted small center-t">Film data from Wikipedia (CC BY-SA). Posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. <a href="about.html">Credits</a></p>`;
+    <p class="muted small center-t">Film data from Wikidata, descriptions from Wikipedia (CC BY-SA), pictures from Wikimedia Commons.${freeArtOnly ? "" : " Posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB."} <a href="about.html">Credits</a></p>`;
   const pf = $("#prof-form");
   pf.avatar_hue.addEventListener("input", () => { $("#av-prev").innerHTML = avatarHTML({ ...me, display_name: pf.display_name.value, avatar_hue: Number(pf.avatar_hue.value) }, 72); });
   pf.username.addEventListener("input", () => { pf.username.value = pf.username.value.toLowerCase().replace(/[^a-z0-9_.]/g, ""); });

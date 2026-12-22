@@ -3,7 +3,7 @@ import { film, allFilms, genres } from "../films.js";
 import { genreAffinity } from "../model.js";
 import { api } from "../api/index.js";
 import { S, followingIds, myRows, refreshUnread, reloadFollows } from "../state.js";
-import { avatarHTML, emptyHTML, spinnerHTML, userRowHTML, userHref, posterHTML, cardHTML, demoTag, withTransition } from "../ui.js";
+import { avatarHTML, emptyHTML, spinnerHTML, userRowHTML, userHref, posterHTML, cardHTML, demoTag, withTransition, yearText } from "../ui.js";
 import { followBtnHTML } from "./feed.js";
 import { sample, softmax } from "../variety.js";
 
@@ -52,7 +52,7 @@ export async function renderNotifications(view) {
       const a = n.actor;
       if (!a || !NOTE_TEXT[n.kind]) return "";
       const target = n.film_id != null ? `data-film="${n.film_id}"` : "";
-      const right = n.kind === "follow" ? followBtnHTML(a) : n.film_id != null && film(n.film_id) ? `<button class="nposter" ${target}>${posterHTML(film(n.film_id), "s")}</button>` : "";
+      const right = n.kind === "follow" ? followBtnHTML(a) : n.film_id != null && film(n.film_id) ? `<button class="nposter" ${target} aria-label="${esc(film(n.film_id).title)}">${posterHTML(film(n.film_id), "s")}</button>` : "";
       return `<div class="note-row ${n.read ? "" : "unread"}"><a href="${userHref(a)}">${avatarHTML(a, 40)}</a>
         <div><a class="uname" href="${userHref(a)}">${esc(a.display_name || a.username)}</a> ${NOTE_TEXT[n.kind](n)}<small>${timeAgo(n.created_at)}</small></div>${right}</div>`;
     }).join("")}</div>` : emptyHTML({ title: "No notifications yet", text: "Likes, comments, follows and recs show up here." })}`;
@@ -137,5 +137,5 @@ async function suggestTogether() {
   const ideas = sample(softmax(scored.slice(0, 90).map(([sc, f]) => [sc, f]), 1.2), 18);
   const top = ideas.map((f) => [0, f, wantCount.get(f.id) || 0]);
   out.innerHTML = `<h2 class="h2m">Picks for ${members.length} of you</h2>
-    <div class="grid">${top.map(([, f, w]) => cardHTML(f, { label: w ? `On ${w} watchlist${w === 1 ? "" : "s"}` : `${f.year}` })).join("")}</div>`;
+    <div class="grid">${top.map(([, f, w]) => cardHTML(f, { label: w ? `On ${w} watchlist${w === 1 ? "" : "s"}` : yearText(f) })).join("")}</div>`;
 }

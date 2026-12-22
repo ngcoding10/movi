@@ -2,7 +2,8 @@
 // A local matcher always runs; in live mode the moviMatchFilms Cloud Function asks Claude to resolve
 // nicknames, numbering and franchises, and its answers are mapped back onto the local database.
 // If the function is unavailable (or the daily limit is reached) the local answers are used as they are.
-import { allFilms, namesOf, fuzzyFilms } from "./films.js";
+import { film, allFilms, namesOf, genreNames, fuzzyFilms } from "./films.js";
+import { tailByTitle } from "./tail.js";
 import { foldText, wordScore } from "./fuzzy.js";
 import { api } from "./api/index.js";
 import { norm } from "./util.js";
@@ -139,7 +140,7 @@ function localMatch(raw) {
   let series = [];
   if (!q.part && !q.year) {
     // A franchise name on its own ("harry potter"): suggest the first film and offer the rest.
-    const family = cands.filter(([, f]) => f.n.replace(/^the /, "").startsWith(q.base) && f.pop >= 15).map((c) => c[1]);
+    const family = cands.filter(([, f]) => f.n.replace(/^the /, "").startsWith(q.base) && f.pop >= 15 && !genreNames(f).some((g) => g === "Documentary" || g === "Short")).map((c) => c[1]);
     const exact = family.find((f) => f.n.replace(/^the /, "") === q.base);
     if (family.length >= 3 || (family.length >= 2 && !exact)) {
       const ordered = [...family].sort((a, b) => a.year - b.year);
@@ -148,6 +149,21 @@ function localMatch(raw) {
     }
   }
   return { text: raw, film: best?.id ?? null, alts: top.filter((f) => f.id !== best?.id).slice(0, 6).map((f) => f.id), series: series.slice(0, 11).map((f) => f.id), hints: top.concat(guesses).slice(0, 8) };
+}
+
+// A few at a time, so a long list doesn't ask for dozens of files at once.
+async function inTurn(items, work, width = 6) {
+  let k = 0;
+  await Promise.all(Array.from({ length: width }, async () => { while (k < items.length) await work(items[k++]); }));
+}
+
+const exactly = (text, f) => { const n = parse(text); return namesOf(f).some((x) => x.replace(/^the /, "") === n.base || x === norm(text)) && (!n.year || Math.abs(f.year - n.year) <= 1); };
+
+/** The core film with exactly this title from about this year, or null. */
+function exactIn(title, year) {
+  const n = norm(title);
+  const same = (exactTitles().get(n) || []).filter((f) => Math.abs(f.year - year) <= 1).sort((a, b) => Math.abs(a.year - year) - Math.abs(b.year - year));
+  return same[0]?.id ?? null;
 }
 
 function lookup(title, year) {
@@ -164,6 +180,17 @@ export async function matchTitles(text, { useAi = true } = {}) {
   const lines = splitInput(text);
   const local = lines.map(localMatch);
   let usedAi = false;
+  // The local matcher knows the best-known films; a line it isn't sure of is also looked up by its exact title
+  // in the rest of the catalogue.
+  await inTurn(local.filter((m) => m.film == null || !exactly(m.text, film(m.film))), async (m) => {
+    const q = parse(m.text);
+    const found = (await tailByTitle(q.year ? m.text.replace(new RegExp(`[([]?${q.year}[)\\]]?`), " ") : m.text, q.year || 0)).filter((f) => f.id !== m.film);
+    if (!found.length) return;
+    const ids = found.slice(0, 4).map((f) => f.id);
+    if (m.film == null) { m.film = ids[0]; m.series = []; m.alts = [...ids.slice(1), ...m.alts].slice(0, 6); }
+    else m.alts = [...ids, ...m.alts].slice(0, 6);
+    m.hints = [...found.slice(0, 2), ...m.hints].slice(0, 8);
+  });
   if (useAi && lines.length) {
     const results = [];
     for (let i = 0; i < lines.length; i += AI_CHUNK) {
@@ -175,16 +202,26 @@ export async function matchTitles(text, { useAi = true } = {}) {
     }
     if (results.length) {
       usedAi = true;
+      const named = results.flatMap((r) => [...(r.films || []), ...(r.series || [])]);
+      const known = new Map();    // "title|year" -> id, or null when no film of ours fits
+      await inTurn(named, async (f) => {
+        const k = `${f.title}|${f.year}`;
+        if (known.has(k)) return;
+        known.set(k, null);
+        const sure = exactIn(f.title, f.year);
+        known.set(k, sure ?? (await tailByTitle(f.title, f.year))[0]?.id ?? lookup(f.title, f.year));
+      });
+      const idOf = (f) => known.get(`${f.title}|${f.year}`);
       for (const r of results) {
         const m = local[r.line];
         if (!m) continue;
-        const ids = (r.films || []).map((f) => lookup(f.title, f.year)).filter((id) => id != null);
+        const ids = (r.films || []).map(idOf).filter((id) => id != null);
         if (ids.length) {
           m.film = ids[0];
           m.extra = ids.slice(1);
           m.alts = m.alts.filter((id) => !ids.includes(id));
         }
-        const series = (r.series || []).map((f) => lookup(f.title, f.year)).filter((id) => id != null && !ids.includes(id));
+        const series = (r.series || []).map(idOf).filter((id) => id != null && !ids.includes(id));
         if (series.length) m.series = series;
         else if (ids.length) m.series = m.series.filter((id) => !ids.includes(id));
       }

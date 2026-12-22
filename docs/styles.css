@@ -173,7 +173,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .list-head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-4); }
 .list-head h1, .feed-head h1 { font-size: var(--fs-2xl); }
 .empty { text-align: center; padding: var(--space-7) var(--space-5); border-radius: var(--radius); background: rgba(255, 255, 255, .025); color: var(--muted); margin-top: var(--space-5); }
-.empty h3 { color: var(--text); font-size: var(--fs-xl); margin-bottom: 6px; }
+.empty h2 { color: var(--text); font-size: var(--fs-xl); margin-bottom: 6px; }
 .empty p { max-width: 440px; margin: 0 auto; }
 .empty .btn, .empty .row-c { margin-top: var(--space-4); }
 .loading { display: grid; place-items: center; gap: var(--space-4); padding: 100px 0; color: var(--muted); }
@@ -182,7 +182,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .banner { display: flex; align-items: center; gap: 10px; padding: var(--space-3) var(--space-4); margin: var(--space-4) 0; border-radius: var(--radius-l); background: var(--card); font-weight: 500; }
 .banner.accent { background: var(--accent-tint); color: var(--accent-lt); }
 .panel-card { background: var(--card); border-radius: var(--radius); box-shadow: var(--soft); padding: var(--space-4); margin-bottom: var(--space-4); }
-.panel-card h3 { font-size: var(--fs-lg); margin-bottom: var(--space-3); }
+.panel-card h2 { font-size: var(--fs-lg); margin-bottom: var(--space-3); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-5); }
 @media (max-width: 800px) { .two { grid-template-columns: 1fr; } }
 
@@ -226,15 +226,12 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 
 /* ---------- Posters, cards, rails ---------- */
 .poster { position: relative; aspect-ratio: 2 / 3; border-radius: var(--radius-m); overflow: hidden; background: var(--card-2); box-shadow: 0 8px 22px rgba(0, 0, 0, .28); }
-.poster img { position: relative; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--dur-med) var(--ease); }
+.poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--dur-med) var(--ease); }
 .poster img.in { opacity: 1; }
-.poster .fallback { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: var(--space-3); font-weight: 600; font-size: 15px; letter-spacing: -.01em; line-height: 1.15; overflow: hidden; }
-.poster .fallback small { font-size: 11px; font-weight: 400; opacity: .75; margin-top: var(--space-1); }
-/* Small thumbnails: no title text on the fallback, smaller corners */
+.poster > .wait, .w-poster > .wait { position: absolute; inset: 0; }
+/* Small thumbnails: smaller corners */
 .rowi .poster, .mposter .poster { border-radius: var(--radius-s); box-shadow: none; }
 .nposter .poster, .crow .poster, .qa-row .poster { border-radius: var(--radius-xs); }
-.rowi .fallback, .mposter .fallback, .nposter .fallback, .crow .fallback, .qa-row .fallback { font-size: 0 !important; }
-.rowi .fallback small, .mposter .fallback small, .nposter .fallback small, .crow .fallback small, .qa-row .fallback small { display: none; }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-5) 14px; }
 .card { position: relative; text-align: left; display: block; width: 100%; min-width: 0; }
@@ -261,7 +258,6 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .rail > * { scroll-snap-align: start; }
 @media (max-width: 480px) {
   .grid { grid-template-columns: repeat(3, 1fr); gap: var(--space-4) 10px; }
-  .poster .fallback { font-size: var(--fs-xs); padding: var(--space-2); }
   .rail { grid-auto-columns: 116px; }
 }
 
@@ -378,7 +374,6 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .ptime { color: var(--dim); font-size: var(--fs-sm); white-space: nowrap; }
 .pbody { display: grid; grid-template-columns: 92px 1fr; gap: var(--space-4); margin: 14px 0 6px 54px; align-items: start; }
 .pposter { display: block; width: 100%; }
-.pposter .poster .fallback { font-size: var(--fs-xs); padding: var(--space-2); }
 .ptext p { margin: 10px 0 0; color: var(--text-2); font-size: 15px; max-width: var(--measure); }
 .post footer { display: flex; gap: 6px; margin-left: 46px; }
 .pbtn { display: inline-flex; align-items: center; gap: 6px; padding: var(--space-2) var(--space-3); border-radius: var(--pill); color: var(--muted); font-size: var(--fs-sm); font-weight: 500; transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
@@ -500,7 +495,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 @media (min-width: 761px) { .sheet, .modal { place-items: center; } .panel, .dialog { border-radius: var(--radius); } }
 @keyframes up { from { transform: translateY(40px); opacity: 0; } }
 @keyframes fade { from { opacity: 0; } }
-.backdrop { position: absolute; inset: 0 0 auto; height: 280px; overflow: hidden; pointer-events: none; }
+.backdrop { position: absolute; inset: 0 0 auto; height: 280px; overflow: hidden; pointer-events: none; background: color-mix(in srgb, var(--ground, transparent) 55%, transparent); }
 .backdrop img { width: 100%; height: 100%; object-fit: cover; filter: blur(30px) saturate(1.2); opacity: 0; transform: scale(1.3); transition: opacity var(--dur-slow) var(--ease); }
 .backdrop img.in { opacity: .45; }
 .backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent, var(--bg-2)); }
@@ -531,6 +526,9 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .who small { display: block; color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who .score { width: 38px; height: 38px; font-size: var(--fs-sm); }
 .wiki { color: var(--muted); font-size: var(--fs-sm); text-decoration: underline; }
+.film .src { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-4); margin: 0; }
+.film .src small { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.film .src small a { color: inherit; }
 @media (max-width: 600px) {
   .film { grid-template-columns: 104px 1fr; grid-template-rows: auto; gap: var(--space-4); padding: var(--space-5) var(--space-4); }
   .film > .poster { grid-row: auto; }
@@ -644,7 +642,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent); mask-image: radial-gradient(closest-side, #000 30%, transparent);
   animation: w-drift 40s linear infinite alternate;
 }
-.w-far img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; background: var(--card); }
+.w-far .poster { border-radius: 10px; box-shadow: none; }
 @keyframes w-drift { to { transform: rotate(-8deg) scale(1.05) translateY(-60px); } }
 .w-pick { position: relative; z-index: 1; display: grid; justify-items: center; gap: var(--space-4); padding-bottom: 40px; }
 .w-q { margin: 0; padding: 10px 20px; border-radius: var(--pill); background: rgba(34, 34, 34, .9); color: var(--text); font-weight: 600; box-shadow: 8px 14px 30px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .08); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
@@ -660,7 +658,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   background: rgba(0, 0, 0, .6); filter: blur(12px); transition: opacity var(--dur-slow) var(--ease-out), transform var(--dur-slow) var(--ease-out);
 }
 .w-poster { position: relative; display: block; width: 100%; aspect-ratio: 2 / 3; border-radius: var(--radius-m); overflow: hidden; background: var(--card-2); box-shadow: 12px 22px 40px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .05); }
-.w-poster img { width: 100%; height: 100%; object-fit: cover; }
+.w-poster > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .w-poster::after { /* the same light, as a sheen across the poster */ content: ""; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(255, 255, 255, .16), transparent 40%); pointer-events: none; }
 .w-name { position: absolute; top: calc(100% + 40px); left: 0; right: 0; font-size: var(--fs-sm); font-weight: 600; line-height: 1.25; color: var(--text); text-align: center; }
 .w-name small { display: block; color: var(--muted); font-weight: 400; }
@@ -769,7 +767,7 @@ html:not(.js) .loading, .js .boot { display: none; }
 .ob-steps i { width: 36px; height: 5px; border-radius: var(--pill); background: var(--line); }
 .ob-steps i.on { background: var(--accent); }
 .form { max-width: 640px; display: flex; flex-direction: column; }
-.form h3 { margin-bottom: 14px; }
+.form h2 { margin-bottom: 14px; }
 .form .btn { align-self: flex-start; }
 .form p { margin: 0 0 var(--space-3); }
 .av-edit { display: flex; align-items: center; gap: var(--space-4); margin-bottom: 14px; }
@@ -893,8 +891,6 @@ html:not(.js) .loading, .js .boot { display: none; }
 /* Posts without a note: small poster and score on one tight row. */
 .post.compact .pbody { grid-template-columns: 56px 1fr; align-items: center; gap: var(--space-3); margin-top: var(--space-3); margin-bottom: 0; }
 .post.compact .pposter .poster { border-radius: var(--radius-s); box-shadow: none; }
-.post.compact .pposter .fallback { font-size: 0; }
-.post.compact .pposter .fallback small { display: none; }
 .post.compact .score.lg { width: 48px; height: 48px; font-size: var(--fs-base); }
 
 /* Rank is the main action of a card's row. */

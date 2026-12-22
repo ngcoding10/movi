@@ -1,9 +1,10 @@
 // "To rank": paste every movie you've watched, confirm the matches, then rank them whenever you like.
-import { $, esc, ICON, toast, timeAgo } from "../util.js";
-import { film, searchFilms } from "../films.js";
+import { $, esc, ICON, toast, timeAgo, debounce } from "../util.js";
+import { film } from "../films.js";
+import { searchAll } from "../tail.js";
 import { api } from "../api/index.js";
 import { S, addBacklog, scoreOf } from "../state.js";
-import { posterHTML, cardHTML, emptyHTML, spinnerHTML } from "../ui.js";
+import { posterHTML, cardHTML, emptyHTML, spinnerHTML, yearText, titleYear } from "../ui.js";
 import { matchTitles } from "../matcher.js";
 
 const EXAMPLE = "karate kid, star wars 1, star wars 2, harry potter";
@@ -22,7 +23,7 @@ export function renderToRank(body) {
   const live = api.mode !== "demo";
   body.innerHTML = `
     <section class="panel-card bulk">
-      <h3>Add films you've seen</h3>
+      <h2>Add films you've seen</h2>
       <p class="muted">One per line or separated by commas. Rough titles are fine.${live ? " Movi's AI works out which films you mean." : ""}</p>
       <textarea id="bulk-text" class="note bulk-text" rows="5" aria-label="Films you've seen" placeholder="${esc(EXAMPLE)}">${esc(draft)}</textarea>
       <div class="bulk-acts"><button class="btn ${S.backlog.length ? "" : "primary"}" data-act="bulk-match">${ICON.sparkle} Find films</button><span class="muted small" id="bulk-count"></span></div>
@@ -74,10 +75,10 @@ function drawReview() {
     return `<div class="match-row ${!f || (it.include && !s && !queued && !dup) ? "" : "off"}" data-i="${i}">
       ${f ? `<button class="mposter" data-film="${f.id}" aria-label="${esc(f.title)}">${posterHTML(f, "s")}</button>` : `<span class="mposter none">?</span>`}
       <div class="minfo">
-        <div class="mtitle">${f ? `<b>${esc(f.title)}</b> <span class="muted">${f.year}</span> ${status}` : `<b>No match</b> <span class="muted">Search below or skip it</span>`}</div>
+        <div class="mtitle">${f ? `<b>${esc(f.title)}</b> <span class="muted">${yearText(f)}</span> ${status}` : `<b>No match</b> <span class="muted">Search below or skip it</span>`}</div>
         <small>You typed “${esc(it.text)}”${f ? ` · <button type="button" class="linkish" data-change="${i}" aria-expanded="${!!it.open}">${it.open ? "Done" : "Change"}</button>` : ""}</small>
         ${!f || it.open ? `<div class="mfix">
-          ${alts.length ? `<select class="malt" data-i="${i}" aria-label="Pick a different film"><option value="">${f ? "Pick another…" : "Did you mean…"}</option>${alts.map((a) => `<option value="${a.id}">${esc(a.title)} (${a.year})</option>`).join("")}</select>` : ""}
+          ${alts.length ? `<select class="malt" data-i="${i}" aria-label="Pick a different film"><option value="">${f ? "Pick another…" : "Did you mean…"}</option>${alts.map((a) => `<option value="${a.id}">${esc(titleYear(a))}</option>`).join("")}</select>` : ""}
           <div class="msearch"><input type="search" class="msq" data-i="${i}" aria-label="Search films" placeholder="Search films" autocomplete="off"><div class="msr" data-i="${i}"></div></div>
         </div>` : ""}
         ${series.length ? `<label class="mseries"><input type="checkbox" data-series="${i}" ${it.addSeries ? "checked" : ""}><span>Also add the other ${series.length} in the series <span class="muted">· ${esc(series.slice(0, 3).map((x) => x.title).join(", "))}${series.length > 3 ? "…" : ""}</span></span></label>` : ""}
@@ -108,20 +109,30 @@ function drawReview() {
     it.open = false;
     drawReview();
   }));
-  box.querySelectorAll(".msq").forEach((inp) => inp.addEventListener("input", () => {
-    const out = box.querySelector(`.msr[data-i="${inp.dataset.i}"]`);
-    const q = inp.value.trim();
-    out.innerHTML = q ? searchFilms({ q }).slice(0, 5).map((f) => `<button class="chip" data-pick="${inp.dataset.i}:${f.id}">${esc(f.title)} (${f.year})</button>`).join("") : "";
-    out.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => {
-      const [i, id] = b.dataset.pick.split(":").map(Number);
-      const it = review[i];
-      if (it.film != null) it.alts = [it.film, ...it.alts.filter((x) => x !== Number(id))];
-      it.film = id;
-      it.include = true;
-      it.open = false;
-      drawReview();
-    }));
+  box.querySelectorAll(".msr").forEach((out) => out.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pick]");
+    if (!b) return;
+    const [i, id] = b.dataset.pick.split(":").map(Number);
+    const it = review[i];
+    if (it.film != null) it.alts = [it.film, ...it.alts.filter((x) => x !== id)];
+    it.film = id;
+    it.include = true;
+    it.open = false;
+    drawReview();
   }));
+  box.querySelectorAll(".msq").forEach((inp) => {
+    const out = box.querySelector(`.msr[data-i="${inp.dataset.i}"]`);
+    let stop = null;
+    inp.addEventListener("input", debounce(() => {
+      stop?.();
+      const q = inp.value.trim();
+      if (!q) { out.innerHTML = ""; return; }
+      stop = searchAll({ q }, (films, state) => {
+        out.innerHTML = films.slice(0, 5).map((f) => `<button class="chip" data-pick="${inp.dataset.i}:${f.id}">${esc(titleYear(f))}</button>`).join("")
+          || (state === "more" ? "" : `<span class="muted small">No films match.</span>`);
+      });
+    }, 140));
+  });
 }
 
 function collectIds() {

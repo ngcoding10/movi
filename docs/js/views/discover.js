@@ -1,5 +1,6 @@
 import { $, esc, ICON, debounce } from "../util.js";
-import { film, filmCount, genres, searchFilms, topByGenre } from "../films.js";
+import { film, ensureFilms, filmCount, coreCount, genres, searchFilms, topByGenre } from "../films.js";
+import { searchAll } from "../tail.js";
 import { api } from "../api/index.js";
 import { S, rankedIds, rankedCount, avgScore, loadFriendRows, followingIds, myRows } from "../state.js";
 import { cardHTML, railHTML, sectionHTML, emptyHTML, userRowHTML, spinnerHTML, withTransition } from "../ui.js";
@@ -96,10 +97,10 @@ async function loadTrending() {
     S.me ? loadFriendRows().catch(() => []) : [],
   ]);
   const hide = S.me ? notNewIds() : new Set();
-  const topNew = top.filter((t) => !hide.has(t.film_id));
+  const topNew = top.filter((t) => !hide.has(t.film_id) && film(t.film_id) && !film(t.film_id).missing);
   const tbox = $("#top-movi");
   if (tbox && topNew.length) {
-    tbox.innerHTML = sectionHTML("Top rated on Movi", "", railHTML(sample(topNew.filter((t) => film(t.film_id)).map((t) => [Math.exp((Number(t.avg_score) - Number(topNew[0].avg_score)) / 1.2) * Math.log2(1 + Number(t.n)), film(t.film_id)]), 18), (f) => {
+    tbox.innerHTML = sectionHTML("Top rated on Movi", "", railHTML(sample(topNew.map((t) => [Math.exp((Number(t.avg_score) - Number(topNew[0].avg_score)) / 1.2) * Math.log2(1 + Number(t.n)), film(t.film_id)]), 18), (f) => {
       const t = top.find((x) => x.film_id === f.id);
       return { label: `${Number(t.avg_score).toFixed(1)} avg · ${t.n} members` };
     }));
@@ -115,8 +116,11 @@ async function loadTrending() {
     agg.set(r.film_id, e);
   }
   const list = [...agg.values()].sort((a, b) => b.n - a.n || b.sum / b.n - a.sum / a.n).slice(0, 120);
-  if (list.length) {
-    fbox.innerHTML = sectionHTML("Trending with friends", "Ranked lately by people you follow", railHTML(sample(list.map((e) => [Math.pow(e.n, 1.3) * (e.sum / e.n / 10 + 0.3), film(e.id)]), 16), (f) => {
+  // Friends' rankings can name films from outside the core; the ones that can't be had are left out.
+  await ensureFilms(list.map((e) => e.id));
+  const shown = list.filter((e) => !film(e.id).missing);
+  if (shown.length && fbox.isConnected) {
+    fbox.innerHTML = sectionHTML("Trending with friends", "Ranked lately by people you follow", railHTML(sample(shown.map((e) => [Math.pow(e.n, 1.3) * (e.sum / e.n / 10 + 0.3), film(e.id)]), 16), (f) => {
       const e = agg.get(f.id);
       return { label: `${e.n} friend${e.n === 1 ? "" : "s"} · ${(e.sum / e.n).toFixed(1)} avg` };
     }));
@@ -174,13 +178,26 @@ export async function drawResults() {
       : emptyHTML({ title: "No one found", text: "Try a different name or username." });
     return;
   }
-  const all = searchFilms(SQ);
+  stopSearch?.();
+  stopSearch = searchAll(SQ, (all, state) => { if (el.isConnected && SQ.tab === "films") showFilms(el, all, state); });
+}
+
+// Drawn twice for one search: at once with the best-known films, then with matches from the whole catalogue.
+let stopSearch = null;
+function showFilms(el, all, state) {
   const shown = all.slice(0, SQ.page * 60);
+  const held = el.contains(document.activeElement) ? document.activeElement.dataset.film : null;
+  const count = `${all.length.toLocaleString()} film${all.length === 1 ? "" : "s"}`;
+  // Without a title to go by, the grid holds the core only: say so rather than look like that is all there is.
+  const note = state === "more" ? " · searching all films…" : state === "partial" ? " among the best known. The full catalogue can't be reached right now." : SQ.q.trim() ? "" : ` best known of ${filmCount().toLocaleString()}. Type a title to search them all.`;
   el.innerHTML = all.length
-    ? `<div class="count">${all.length.toLocaleString()} film${all.length === 1 ? "" : "s"}</div>
+    ? `<div class="count" role="status">${count}${SQ.q.trim() || state !== "done" || all.length === coreCount() ? note : ""}</div>
        <div class="grid">${shown.map((f) => cardHTML(f)).join("")}</div>
        ${shown.length < all.length ? `<div class="more"><button class="btn" data-act="more">Show more</button></div>` : ""}`
+    : state === "more" ? spinnerHTML(`Searching ${filmCount().toLocaleString()} films…`)
+    : state === "partial" ? emptyHTML({ title: "Nothing among the best-known films", text: "The full catalogue can't be reached right now. Check your connection and try again." })
     : emptyHTML({ title: "No films found", text: "Try a shorter title or clear the filters." });
+  if (held) el.querySelector(`[data-film="${held}"]`)?.focus({ preventScroll: true });
 }
 export function moreResults() { SQ.page++; drawResults(); }
 

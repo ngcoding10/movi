@@ -5,14 +5,14 @@ import { BUCKETS } from "../model.js";
 import { api } from "../api/index.js";
 import { S, myRows, rankedCount, scoreOf } from "../state.js";
 import { renderToRank } from "./torank.js";
-import { posterHTML, cardHTML, scoreHTML, emptyHTML, avatarHTML, nameHTML, spinnerHTML } from "../ui.js";
+import { posterHTML, cardHTML, scoreHTML, emptyHTML, avatarHTML, nameHTML, spinnerHTML, yearText, titleYear } from "../ui.js";
 
 const LQ = { bucket: "all", genre: "", decade: "", sort: "rank", q: "", year: "" };
 
 export function listRowsHTML(rows, { showNote = true, owner = true } = {}) {
   return rows.map((r) => {
     const f = film(r.film_id);
-    const bits = [f.year, ...genreNames(f).slice(0, 2)];
+    const bits = [...(f.year ? [f.year] : []), ...genreNames(f).slice(0, 2)];
     if (r.watched_where) bits.push(r.watched_where);
     if (r.rewatch) bits.push("Rewatch");
     return `<button class="rowi" data-film="${f.id}"><span class="n">${r.overall}</span>${posterHTML(f, "s")}
@@ -23,11 +23,12 @@ export function listRowsHTML(rows, { showNote = true, owner = true } = {}) {
 
 export function filterRows(rows, Q) {
   const g = Q.genre ? genres().indexOf(Q.genre) : -1;
-  const words = norm(Q.q || "").split(" ").filter(Boolean);
+  const typed = (Q.q || "").trim().toLowerCase();
+  const words = norm(typed).split(" ").filter(Boolean);
   // First the exact way; if that finds nothing, again allowing for typos ("avenjers").
   const exactly = (f) => words.every((w) => namesOf(f).some((n) => n.includes(w)));
   const nearly = (f) => words.every((w) => namesOf(f).some((n) => n.split(" ").some((x) => wordScore(w, x) > 0)));
-  const fits = !words.length ? () => true : rows.some((r) => exactly(film(r.film_id))) ? exactly : nearly;
+  const fits = !words.length ? (f) => !typed || f.title.toLowerCase().includes(typed) : rows.some((r) => exactly(film(r.film_id))) ? exactly : nearly;
   let out = rows.filter((r) => {
     const f = film(r.film_id);
     if (Q.bucket !== "all" && r.bucket !== Q.bucket) return false;
@@ -42,13 +43,13 @@ export function filterRows(rows, Q) {
     recent: (a, b) => String(b.created_at).localeCompare(String(a.created_at)),
     watched: (a, b) => String(b.watched_on || b.created_at).localeCompare(String(a.watched_on || a.created_at)),
     release: (a, b) => film(b.film_id).year - film(a.film_id).year,
-    title: (a, b) => film(a.film_id).n.localeCompare(film(b.film_id).n),
+    title: (a, b) => film(a.film_id).title.localeCompare(film(b.film_id).title),
   };
   return out.sort(by[Q.sort] || by.rank);
 }
 
 export function listControlsHTML(rows, Q, id = "lc") {
-  const decs = [...new Set(rows.map((r) => Math.floor(film(r.film_id).year / 10) * 10))].sort((a, b) => b - a);
+  const decs = [...new Set(rows.map((r) => Math.floor(film(r.film_id).year / 10) * 10).filter(Boolean))].sort((a, b) => b - a);
   const years = [...new Set(rows.map((r) => new Date(r.watched_on || r.created_at).getFullYear()))].sort((a, b) => b - a);
   const gs = [...new Set(rows.flatMap((r) => genreNames(film(r.film_id))))].sort();
   const counts = { all: rows.length, loved: 0, fine: 0, disliked: 0 };
@@ -124,7 +125,7 @@ async function renderRecs(body) {
       <button class="pposter" data-film="${f.id}">${posterHTML(f, "s")}</button>
       <div class="rec-body">
         <div class="rec-from">${avatarHTML(r.profile, 28)} ${r.profile ? nameHTML(r.profile) : "Someone"} <span class="muted">recommended · ${timeAgo(r.created_at)}</span></div>
-        <button class="ftitle big" data-film="${f.id}">${esc(f.title)} <span class="muted">${f.year}</span></button>
+        <button class="ftitle big" data-film="${f.id}">${esc(f.title)} <span class="muted">${yearText(f)}</span></button>
         ${r.message ? `<p class="rec-msg">“${esc(r.message)}”</p>` : ""}
         <div class="rec-acts">${s ? `<span class="pmine">You ranked it ${scoreHTML(s.score)}</span>` : `<button class="btn sm primary" data-act="rank" data-id="${f.id}">Rank</button><button class="btn sm" data-act="watch-from" data-id="${f.id}" data-from="${esc(r.from_user)}">${ICON.bookmark} Save</button>`}
           <button class="btn sm ghost" data-act="dismiss-rec" data-id="${esc(r.id)}">Dismiss</button></div>
@@ -136,7 +137,7 @@ export async function shareList() {
   const rows = myRows().slice(0, 10);
   if (!rows.length) return toast("Rank some films first");
   const url = `${location.origin}${location.pathname}#/u/${encodeURIComponent(S.me.username)}`;
-  const text = `My Movi top ${rows.length}:\n` + rows.map((r, i) => `${i + 1}. ${film(r.film_id).title} (${film(r.film_id).year}) · ${r.score.toFixed(1)}`).join("\n") + `\n${url}`;
+  const text = `My Movi top ${rows.length}:\n` + rows.map((r, i) => `${i + 1}. ${titleYear(film(r.film_id))} · ${r.score.toFixed(1)}`).join("\n") + `\n${url}`;
   try {
     if (navigator.share) return await navigator.share({ text });
   } catch (e) {
