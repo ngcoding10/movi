@@ -130,7 +130,7 @@ function localMatch(raw) {
         if (s > close) close = s;
       }
       // Half the typed words wrong is a different film, not a typo ("not a real movie qqq").
-      if (close >= 0.5) cands.push([scoreFilm(f, q, words) + close * 70, f]);
+      if (close >= 0.5) cands.push([scoreFilm(f, q, words) + close * 70, f, "guess"]);
       else guesses.push(f);
     }
     cands.sort((a, b) => b[0] - a[0]);
@@ -148,7 +148,8 @@ function localMatch(raw) {
       series = ordered.filter((f) => f.id !== best.id);
     }
   }
-  return { text: raw, film: best?.id ?? null, alts: top.filter((f) => f.id !== best?.id).slice(0, 6).map((f) => f.id), series: series.slice(0, 11).map((f) => f.id), hints: top.concat(guesses).slice(0, 8) };
+  const guess = cands.some((c) => c[1] === best && c[2] === "guess");
+  return { text: raw, film: best?.id ?? null, guess, alts: top.filter((f) => f.id !== best?.id).slice(0, 6).map((f) => f.id), series: series.slice(0, 11).map((f) => f.id), hints: top.concat(guesses).slice(0, 8) };
 }
 
 // A few at a time, so a long list doesn't ask for dozens of files at once.
@@ -186,7 +187,11 @@ export async function matchTitles(text, { useAi = true } = {}) {
     const q = parse(m.text);
     const found = (await tailByTitle(q.year ? m.text.replace(new RegExp(`[([]?${q.year}[)\\]]?`), " ") : m.text, q.year || 0)).filter((f) => f.id !== m.film);
     if (!found.length) return;
+    const off = (f) => Math.abs((f?.year || 0) - q.year);
+    if (q.year) found.sort((a, b) => off(a) - off(b));
     const ids = found.slice(0, 4).map((f) => f.id);
+    // "Kingmaker 2022": the film of exactly that name and year beats a guess at a typo, or a better known film whose year fits less well.
+    if (m.film != null && q.year && (m.guess || off(film(m.film)) > off(found[0]))) { m.alts = [m.film, ...m.alts]; m.film = null; }
     if (m.film == null) { m.film = ids[0]; m.series = []; m.alts = [...ids.slice(1), ...m.alts].slice(0, 6); }
     else m.alts = [...ids, ...m.alts].slice(0, 6);
     m.hints = [...found.slice(0, 2), ...m.hints].slice(0, 8);

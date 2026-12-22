@@ -115,6 +115,15 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
     await page.click('[data-act="bulk-match"]');
     await page.waitForSelector('.match-row');
     ok((await page.textContent('.match-row .mtitle')).includes(title), 'a pasted title is matched to a lesser-known film', await page.textContent('.match-row'));
+    // Many titles at once, picked from all over the catalogue: each with its year must come back as that film or a namesake of the same year.
+    const picks = Array.from({ length: 40 }, (_, i) => inTail(CORE + 500 + i * 1700)).filter((r) => r[1] && /^[\w' ]{4,40}$/.test(r[0]) && !/\d/.test(r[0]));
+    const matched = await page.evaluate(async (lines) => {
+      const { matchTitles } = await import('./js/matcher.js');
+      const { film } = await import('./js/films.js');
+      return (await matchTitles(lines.join('\n'), { useAi: false })).items.map((m) => [m.text, m.film == null ? null : [film(m.film).title, film(m.film).year]]);
+    }, picks.map((r) => `${r[0]} ${r[1]}`));
+    const off = matched.filter(([text, f], i) => !f || Math.abs(f[1] - picks[i][1]) > 1 || f[0].toLowerCase().replace(/^the /, '') !== picks[i][0].toLowerCase().replace(/^the /, ''));
+    ok(picks.length > 15 && off.length === 0, `${picks.length} lesser-known titles with their years are all matched`, JSON.stringify(off));
     world = await page.evaluate(() => ({ ...localStorage }));
     ok(!v.errors.length, 'no errors while ranking and saving', v.errors.join('\n'));
     await v.ctx.close();
