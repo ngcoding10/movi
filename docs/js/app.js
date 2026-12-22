@@ -1,13 +1,13 @@
 import { $, esc, ICON, toast } from "./util.js";
-import { loadFilms, film, isFilmId } from "./films.js";
+import { loadFilms, filmsLoaded, fetchAhead, film, isFilmId } from "./films.js";
 import { initApi, api } from "./api/index.js";
 import { S, rankedIds, removeBacklog, rememberReturn, loadSession, clearSession, signedIn, addWatch, removeWatch, skipFilm, removeRanking, follow, unfollow, removeFollower, refreshUnread } from "./state.js";
 import { fillMissingPosters, avatarHTML, closeModal, modalOpen, confirmDialog, spinnerHTML, emptyHTML, withTransition } from "./ui.js";
-import { openFilm, closeFilm, refreshFilm, refreshFilmPoster, recommendDialog, shareFilm, sheetFilmId } from "./film-sheet.js";
+import { openFilm, openWaiting, closeFilm, refreshFilm, refreshFilmPoster, recommendDialog, shareFilm, sheetFilmId } from "./film-sheet.js";
 import { startRank, startQueue, cancelRank, flowActive, flowAction, flowKey, quickAdd, quickPick, requireMe, setFlowDoneHandler } from "./rank-flow.js";
 import { runMatch, addReviewed, clearReview } from "./views/torank.js";
 import { renderFeed, feedMore, toggleLike, toggleComments, deleteComment, followBtnHTML } from "./views/feed.js";
-import { renderDiscover, renderSearch, drawResults, moreResults, refreshQuick, shuffleQuick } from "./views/discover.js";
+import { renderDiscover, renderDiscoverFrame, renderSearch, fillSearch, drawResults, moreResults, refreshQuick, shuffleQuick } from "./views/discover.js";
 import { renderLists, shareList } from "./views/lists.js";
 import { renderProfile, showFollows, shareProfile } from "./views/profile.js";
 import { renderLeaderboard, renderNotifications, renderPeople, renderTogether } from "./views/social.js";
@@ -16,20 +16,22 @@ import { signInWithGoogle, shuffleOnboarding, renderWelcome, fillWelcomeStage, r
 const view = () => $("#view");
 
 // ---------------- Router ----------------
+// `early`: how a signed-out visitor's screen is drawn before the films are here; `films`: what is left to do once they
+// are. The screens that need an account wait for the account and the films.
 const ROUTES = {
   feed: { auth: true, nav: "feed", render: (v) => renderFeed(v) },
-  discover: { nav: "discover", render: (v) => renderDiscover(v) },
-  search: { nav: "search", render: (v, a, p) => renderSearch(v, p) },
+  discover: { nav: "discover", render: (v) => renderDiscover(v), early: (v) => renderDiscoverFrame(v), films: () => draw(current, true) },
+  search: { nav: "search", render: (v, a, p) => renderSearch(v, p), early: (v, a, p) => renderSearch(v, p), films: () => fillSearch() },
   lists: { auth: true, nav: "lists", render: (v, a) => renderLists(v, a[0] || "been") },
-  leaderboard: { nav: "leaderboard", render: (v) => renderLeaderboard(v) },
+  leaderboard: { nav: "leaderboard", render: (v) => renderLeaderboard(v), early: (v) => renderLeaderboard(v) },
   notifications: { auth: true, nav: "notifications", render: (v) => renderNotifications(v) },
   people: { auth: true, nav: "feed", render: (v) => renderPeople(v) },
   together: { auth: true, nav: "discover", render: (v) => renderTogether(v) },
   settings: { auth: true, nav: "profile", render: (v) => renderSettings(v) },
   onboarding: { auth: true, nav: "", render: (v) => renderOnboarding(v) },
-  welcome: { guest: true, nav: "", render: (v) => renderWelcome(v) },
+  welcome: { guest: true, nav: "", render: (v) => renderWelcome(v), early: (v) => renderWelcome(v), films: () => fillWelcomeStage() },
   join: { nav: "", render: (v) => renderJoin(v) },
-  u: { nav: "profile", render: (v, a) => renderProfile(v, decodeURIComponent(a[0] || ""), a[1]) },
+  u: { nav: "profile", render: (v, a) => renderProfile(v, decodeURIComponent(a[0] || ""), a[1]), early: (v, a) => renderProfile(v, decodeURIComponent(a[0] || ""), a[1]) },
 };
 
 function parse() {
@@ -110,8 +112,7 @@ let booted = false;
 let inAppSteps = 0;
 window.addEventListener("hashchange", () => {
   if (!booted) {
-    // Left the early welcome page before the films arrived: show that something is coming.
-    if (earlyWelcome) view().innerHTML = spinnerHTML();
+    if (early && !api.uid) drawEarly();     // to another screen before the films arrived
     return;
   }
   inAppSteps++;
@@ -360,17 +361,29 @@ function closeFilmView() {
 }
 
 // ---------------- Boot ----------------
-// The film database is large, so it downloads while the backend starts. A signed-out visitor
-// landing on the welcome page sees it straight away, since it needs no film data.
-let earlyWelcome = false;
+// The film database is large, so it downloads while the backend starts, and a signed-out visitor sees their screen
+// before it has arrived: complete where it needs no films, otherwise with plain cards in their place.
+let early = null;      // {name, raw}: the screen drawn that way, and the address it was drawn for
+async function drawEarly() {
+  const { name: asked, args, params, raw } = parse();
+  let name = asked === "film" ? "discover" : asked;
+  if (!ROUTES[name] || name === "join" || ROUTES[name].auth || (name === "u" && !args[0])) name = "welcome";
+  closeFilm();
+  if (name === "u") rememberReturn(location.hash);
+  early = { name, raw };
+  current = drawn = { name, args, params };
+  document.body.dataset.route = name;
+  renderShell(ROUTES[name].nav);
+  if (asked === "film") openWaiting();
+  await ROUTES[name].early(view(), args, params);
+}
 const filmsFailed = () => {
   view().innerHTML = emptyHTML({ title: "Couldn't load the film database", text: "If you opened index.html directly from disk, run a local server instead: <code>python3 -m http.server</code> inside the <code>docs</code> folder, then visit localhost:8000." });
 };
-// Addresses the router sends a signed-out visitor to the welcome page from.
-const landsOnWelcome = (name) => name === "welcome" || (!ROUTES[name] && name !== "film" && name !== "join");
 async function boot() {
   const films = loadFilms();
   films.catch(() => {});
+  if (parse().name === "film") fetchAhead(Number(parse().args[0]));
   try {
     await initApi({ filmsReady: films });
   } catch (e) {
@@ -379,24 +392,24 @@ async function boot() {
     return;
   }
   api.onChange = () => refreshUnread();
-  if (!api.uid && landsOnWelcome(parse().name)) {
-    earlyWelcome = true;
-    current = { name: "welcome", args: [], params: new URLSearchParams() };
-    await draw(current);
-  }
+  // Someone's own data is fetched while the films are on their way. (In demo mode they are here by now.)
+  const session = api.uid ? loadSession().catch(() => clearSession()) : null;
+  if (!api.uid && !filmsLoaded()) drawEarly().catch(console.error);
   try {
     await films;
   } catch {
     return filmsFailed();
   }
-  fillWelcomeStage();
-  await loadSession().catch(() => clearSession());
+  await (session || loadSession().catch(() => clearSession()));
   // New members land on onboarding from the home page only; a link to a specific page is respected.
   const atHome = ["", "#", "#/", "#/feed"].includes(location.hash);
   if (S.me && atHome && needsOnboarding() && S.me.ranked_count === 0 && !S.backlog.length) location.hash = "#/onboarding";
   booted = true;
-  // Still on the welcome page drawn early, still signed out: leave it (and anything typed) as it is.
-  if (!(earlyWelcome && !signedIn() && !S.join && landsOnWelcome(parse().name))) await route();
+  // Still on the screen drawn early, still signed out: finish it, and leave the rest (and anything typed) as it is.
+  if (early && early.raw === parse().raw && !signedIn() && !S.join) {
+    await ROUTES[early.name].films?.();
+    if (parse().name === "film") await route();
+  } else await route();
   setInterval(() => { if (document.visibilityState === "visible") refreshUnread(); }, 40000);
 }
 boot();

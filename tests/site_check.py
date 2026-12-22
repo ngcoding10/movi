@@ -131,6 +131,36 @@ def main():
     ok(n == n_core, "the detail files hold every film of the core")
     ok(all(f[0].strip() and 0 <= f[1] < 2040 and all(0 <= g < len(films["genres"]) for g in f[2]) for f in films["films"]), "every core film has a title, a sensible year and known genres")
 
+    size = re.search(r"SIZE = \{ total: (\d+), core: (\d+), shard: (\d+), more: (\d+) \}", (DOCS / "js" / "data-version.js").read_text())
+    ok(size and [int(x) for x in size.groups()] == [films["total"], n_core, shard, more], "the sizes in data-version.js are those of the film files")
+
+    # pictures: from Wikimedia only what is on Commons (the rest are "fair use" files that only Wikipedia may show), and never without a credit
+    unfree = re.compile(r"wikipedia/en/|//(?:upload|thumb)\.wikimedia\.org/(?!wikipedia/commons/)")
+    where = [*(p for p in DOCS.rglob("*") if p.suffix in (".html", ".js", ".json", ".css", ".xml", ".txt", ".webmanifest")), ROOT / "tools" / "posters.json"]
+    bad = [f"{p.relative_to(ROOT)}: {m[0]}" for p in where if (m := unfree.search(p.read_text(encoding="utf-8")))]
+    ok(not bad, "no picture that Wikipedia itself hosts, in any page, script or film file", str(bad[:8]))
+    bad = [x for x in json.loads((ROOT / "tools" / "posters.json").read_text(encoding="utf-8")) if x and not re.fullmatch(r"/[\w-]+\.(jpg|png|svg)", x)]
+    ok(not bad, "tools/posters.json names TMDB posters and nothing else", str(bad[:5]))
+    art, uncredited = json.loads((DOCS / "data" / "art.json").read_text(encoding="utf-8")), []
+    free = re.compile(r"CC0|CC BY(-SA)? \d(\.\d)?|Public domain", re.I)
+    for n in range(0, n_core, shard):
+        rows = json.loads((DOCS / "data" / "details" / f"{n // shard}.json").read_text(encoding="utf-8"))
+        uncredited += [n + k for k, row in enumerate(rows) if str(n + k) in art and not (len(row) > 6 and row[6] and free.match(row[6][0]))]
+    for p in (DOCS / "data" / "more").glob("*.json"):
+        uncredited += [n_core + int(p.stem) * more + k for k, row in enumerate(json.loads(p.read_text(encoding="utf-8"))) if row[5:6] not in ([], [0]) and not (len(row) > 12 and row[12] and free.match(row[12][0]))]
+    ok(art and not uncredited, "every free picture has its licence next to it", str(uncredited[:10]))
+
+    # the start: every script the app begins with is announced in the page, so that they arrive together
+    begun, queue = set(), [DOCS / "js" / "app.js"]
+    while queue:
+        p = queue.pop()
+        if p in begun:
+            continue
+        begun.add(p)
+        queue += [(p.parent / x).resolve() for x in re.findall(r"""^(?:import|export)\b[^;"']*from\s*["'](\.[^"']+)["']""", p.read_text(encoding="utf-8"), re.M)]
+    told = set(re.findall(r'<link rel="modulepreload" href="([^"]+)">', (DOCS / "index.html").read_text(encoding="utf-8")))
+    ok(told == {p.relative_to(DOCS).as_posix() for p in begun}, "index.html announces every script the app starts with", str(told ^ {p.relative_to(DOCS).as_posix() for p in begun}))
+
     # one setting for ads
     ok(not site_mode.problems(), "the pages match the ads setting in config.js", "\n".join(site_mode.problems()))
     with tempfile.TemporaryDirectory() as tmp:

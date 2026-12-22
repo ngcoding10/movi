@@ -114,6 +114,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   display: flex; align-items: center; gap: var(--space-5);
   padding: 10px max(var(--space-4), calc((100vw - 1160px) / 2));
   padding-top: max(10px, env(safe-area-inset-top));
+  min-height: calc(54px + max(10px, env(safe-area-inset-top))); /* the same before its buttons are drawn */
   background: rgba(22, 22, 22, .82);
   backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
   box-shadow: 0 1px 0 rgba(255, 255, 255, .04);
@@ -672,6 +673,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .w-film.lost .w-name { opacity: .6; }
 .w-vs { align-self: center; width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: var(--fs-sm); box-shadow: 6px 10px 22px rgba(0, 0, 0, .5); z-index: 2; }
 .w-said { margin: 0; min-height: 3em; padding-top: 4px; max-width: 34ch; text-align: center; color: var(--muted); font-size: var(--fs-sm); }
+.w-stage[data-pending] .w-film, .w-stage.still .w-film { animation: none; }
 @keyframes w-rise { from { opacity: 0; transform: translateY(40px) rotate(0); } }
 
 .w-join { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-7); align-items: center; padding: var(--space-7) 0; scroll-margin-top: 70px; border-top: 1px solid var(--line); }
@@ -694,11 +696,8 @@ body[data-route="welcome"] .topright .btn.primary { background: var(--card-2); b
 .w-feats b { display: block; color: var(--text); font-weight: 600; }
 
 /* Static page text (index.html): visible without JavaScript; with it, only on the welcome screen. */
-html:not(.js) .loading, .js .boot { display: none; }
-.boot { padding: var(--space-6) 0 var(--space-4); }
-.boot h1 { font-size: clamp(44px, 8vw, 96px); line-height: .95; letter-spacing: -.035em; font-weight: 700; max-width: 11ch; margin-bottom: var(--space-5); }
-.boot .lead { max-width: 40em; }
-.boot-note { color: var(--muted); margin-top: var(--space-4); }
+html:not(.js) .loading, .js:not(.hi) .boot, .hi .loading.first, .js .boot-note, html:not(.js) .boot .w-ctas, html:not(.js) .boot .w-stage { display: none; }
+.boot-note { color: var(--muted); }
 .intro, .site-foot { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-4); }
 .js .intro, .js .site-foot { display: none; }
 .js body[data-route="welcome"] .intro, .js body.guest .site-foot { display: block; }
@@ -832,6 +831,9 @@ html:not(.js) .loading, .js .boot { display: none; }
 .skel i { height: 12px; }
 .skel i:nth-child(2) { width: 92%; }
 .skel i:last-child { width: 60%; }
+.frame h2 { width: 9em; border-radius: var(--radius-s); background: var(--card-2); }
+.frame .rail { overflow: hidden; }
+#results > .loading { min-height: 100vh; align-content: start; }
 .skel-rows { display: flex; flex-direction: column; gap: var(--space-3); }
 .skel-rows i { height: 44px; border-radius: var(--radius-m); }
 .post-skel { background: var(--card); border-radius: var(--radius); padding: var(--space-5); }

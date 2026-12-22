@@ -55,7 +55,7 @@ window.MOVI_ANALYTICS = {
     var boxes = document.querySelectorAll(".ad-slot");
     if (!boxes.length) return;
     // TMDB's posters may not stand next to ads: a page still built with them gets none.
-    if (document.querySelector('img[src*="image.tmdb.org"], img[src*="wikipedia/en/"]')) {
+    if (document.querySelector('img[src*="image.tmdb.org"]')) {
       console.warn("No ads: this page still shows TMDB posters. Run python3 tools/go_live.py --adsense " + client);
       return;
     }

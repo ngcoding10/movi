@@ -1,5 +1,5 @@
 import { $, esc, ICON, debounce } from "../util.js";
-import { film, ensureFilms, filmCount, coreCount, genres, searchFilms, topByGenre } from "../films.js";
+import { film, ensureFilms, filmCount, coreCount, filmsLoaded, genres, searchFilms, topByGenre } from "../films.js";
 import { searchAll } from "../tail.js";
 import { api } from "../api/index.js";
 import { S, rankedIds, rankedCount, avgScore, loadFriendRows, followingIds, myRows } from "../state.js";
@@ -25,13 +25,23 @@ function pickGenreRails() {
   return weighted.sort((a, b) => b[0] - a[0]).slice(0, RAILS_PER_VISIT).map((x) => x[1]);
 }
 
+const SEARCH_LINK = `<a class="searchbar fake" href="#/search">${ICON.search}<span>Search films or people</span></a>`;
+const guestHero = () => `<div class="hero"><h1>Stop rating movies.<br>Start <em>ranking</em> them.</h1>
+        <p>Pick the film you liked more and Movi builds your 0–10 scores. Compare with friends and find what to watch next.</p>
+        <div class="row"><a class="btn primary" href="#/welcome">Create account</a><a class="btn" href="#/search">Browse ${filmCount().toLocaleString()} films</a><a class="btn ghost" href="lists/">Movie lists</a></div></div>`;
+
+/** What a visitor sees until the films are here: the same page, with plain cards where the films will be. */
+export function renderDiscoverFrame(view) {
+  const card = `<div class="card"><div class="poster"></div><div class="meta"><div class="t">&nbsp;<br>&nbsp;</div><div class="y">&nbsp;</div></div></div>`;
+  const row = `<div class="frame" aria-hidden="true">${sectionHTML("&nbsp;", "", `<div class="rail">${card.repeat(10)}</div>`)}</div>`;
+  view.innerHTML = `${guestHero()}${SEARCH_LINK}<p class="sr-only" role="status">Loading films…</p>${row.repeat(3)}`;
+}
+
 export async function renderDiscover(view) {
   const me = S.me;
   const n = me ? rankedCount() : 0;
   const hero = !me
-    ? `<div class="hero"><h1>Stop rating movies.<br>Start <em>ranking</em> them.</h1>
-        <p>Pick the film you liked more and Movi builds your 0–10 scores. Compare with friends and find what to watch next.</p>
-        <div class="row"><a class="btn primary" href="#/welcome">Create account</a><a class="btn" href="#/search">Browse ${filmCount().toLocaleString()} films</a><a class="btn ghost" href="lists/">Movie lists</a></div></div>`
+    ? guestHero()
     : n === 0
       ? `<div class="hero"><h1>Let's build your list, <em>${esc(me.display_name || me.username)}</em>.</h1>
           <p>Start with films you know well. Each takes a few seconds.</p>
@@ -45,7 +55,7 @@ export async function renderDiscover(view) {
   const topLoved = favorites.length ? film(favorites[Math.floor(Math.random() * favorites.length)]) : null;
   const exclude = me ? notNewIds() : null;
   view.innerHTML = `${hero}
-    <a class="searchbar fake" href="#/search">${ICON.search}<span>Search films or people</span></a>
+    ${SEARCH_LINK}
     ${me ? `<section class="section quick" id="quick"></section>` : ""}
     ${me && n >= 3 ? sectionHTML("Recommended for you", "Based on your top genres", railHTML(recommendFor(18))) : ""}
     <div id="friends-trending"></div>
@@ -130,6 +140,17 @@ async function loadTrending() {
 // ---------- Search ----------
 const SQ = { q: "", genre: "", decade: "", sort: "pop", page: 1, tab: "films" };
 
+const genreChipsHTML = () => `<button class="chip ${SQ.genre ? "" : "on"}" data-g="">All genres</button>${genres().filter((g) => g !== "Short").map((g) => `<button class="chip ${SQ.genre === g ? "on" : ""}" data-g="${esc(g)}">${esc(g)}</button>`).join("")}`;
+const showChosenGenre = () => $("#gchips .chip.on")?.scrollIntoView({ inline: "center", block: "nearest" });
+
+/** The films have arrived in a search screen that was drawn before them. The field keeps its text and focus. */
+export function fillSearch() {
+  const chips = $("#gchips");
+  if (chips) { chips.innerHTML = genreChipsHTML(); showChosenGenre(); }
+  drawResults();
+}
+
+// Can be drawn before the films are here; fillSearch does the rest then.
 export function renderSearch(view, params) {
   if (params.get("genre") !== null) { SQ.genre = params.get("genre"); SQ.q = ""; SQ.page = 1; SQ.tab = "films"; }
   if (params.get("tab")) SQ.tab = params.get("tab");
@@ -142,7 +163,7 @@ export function renderSearch(view, params) {
       <select id="decade" aria-label="Decade"><option value="">Any decade</option>${decades.map((d) => `<option value="${d}" ${SQ.decade == d ? "selected" : ""}>${d}s</option>`).join("")}</select>
       <select id="sort" aria-label="Sort"><option value="pop">Most popular</option><option value="new">Newest</option><option value="old">Oldest</option><option value="az">A–Z</option></select>
     </div>
-    <div class="chips" id="gchips"><button class="chip ${SQ.genre ? "" : "on"}" data-g="">All genres</button>${genres().filter((g) => g !== "Short").map((g) => `<button class="chip ${SQ.genre === g ? "on" : ""}" data-g="${esc(g)}">${esc(g)}</button>`).join("")}</div>` : ""}
+    <div class="chips" id="gchips">${genreChipsHTML()}</div>` : ""}
     <div id="results"></div>`;
   const q = $("#q");
   q.addEventListener("input", debounce(() => { SQ.q = q.value; SQ.page = 1; drawResults(); }, 140));
@@ -158,7 +179,7 @@ export function renderSearch(view, params) {
       $("#gchips").querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c === b));
       drawResults();
     });
-    $("#gchips .chip.on")?.scrollIntoView({ inline: "center", block: "nearest" });
+    showChosenGenre();
   }
   drawResults();
   if (matchMedia("(hover: hover)").matches) q.focus();
@@ -178,18 +199,23 @@ export async function drawResults() {
       : emptyHTML({ title: "No one found", text: "Try a different name or username." });
     return;
   }
+  if (!filmsLoaded()) {
+    el.innerHTML = (SQ.q.trim() || SQ.genre || SQ.decade ? "" : `<div class="count">${coreCount().toLocaleString()} films${bestKnown()}</div>`) + spinnerHTML("Loading films…");
+    return;
+  }
   stopSearch?.();
   stopSearch = searchAll(SQ, (all, state) => { if (el.isConnected && SQ.tab === "films") showFilms(el, all, state); });
 }
 
 // Drawn twice for one search: at once with the best-known films, then with matches from the whole catalogue.
 let stopSearch = null;
+const bestKnown = () => ` best known of ${filmCount().toLocaleString()}. Type a title to search them all.`;
 function showFilms(el, all, state) {
   const shown = all.slice(0, SQ.page * 60);
   const held = el.contains(document.activeElement) ? document.activeElement.dataset.film : null;
   const count = `${all.length.toLocaleString()} film${all.length === 1 ? "" : "s"}`;
   // Without a title to go by, the grid holds the core only: say so rather than look like that is all there is.
-  const note = state === "more" ? " · searching all films…" : state === "partial" ? " among the best known. The full catalogue can't be reached right now." : SQ.q.trim() ? "" : ` best known of ${filmCount().toLocaleString()}. Type a title to search them all.`;
+  const note = state === "more" ? " · searching all films…" : state === "partial" ? " among the best known. The full catalogue can't be reached right now." : SQ.q.trim() ? "" : bestKnown();
   el.innerHTML = all.length
     ? `<div class="count" role="status">${count}${SQ.q.trim() || state !== "done" || all.length === coreCount() ? note : ""}</div>
        <div class="grid">${shown.map((f) => cardHTML(f)).join("")}</div>

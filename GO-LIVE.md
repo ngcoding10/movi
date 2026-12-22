@@ -7,12 +7,17 @@ the owner can do (buying the domain, the Google accounts), each followed by the 
 TMDB's [API terms](https://www.themoviedb.org/api-terms-of-use) count advertising as commercial use, which needs a written
 agreement with TMDB. Movi no longer needs one: titles, genres and descriptions come from Wikidata and Wikipedia, and
 **setting the AdSense ID switches the posters over by itself.** From then on the site loads nothing from TMDB, doesn't
-link to it or credit it, and doesn't use Wikipedia's "fair use" posters either. Films show a free picture from Wikimedia
+link to it or credit it. (Wikipedia's own "fair use" posters are not used in either case.) Films show a free picture from Wikimedia
 Commons where there is one (with its author and licence), and otherwise a poster drawn by Movi. To see how that looks
 before deciding, run the command in step 2 of "AdSense" on your own computer, open the site, and undo it with
 `python3 tools/go_live.py --adsense off`.
 
 So the choice is yours to make: official posters and no ads, or ads and Movi's own posters.
+
+**More free pictures (optional).** About 4,400 picture files that Wikidata names for films had not been checked when this was
+written, because Wikimedia Commons answers only a few questions a minute. Their films show a drawn poster until then. To
+go on where it stopped, run the commands under "The film database" in the README; the second one is the slow one, and it
+asks only about files the site doesn't show yet. Run it as often as you like: it says how many are left.
 
 ## 1. Domain (planned name: `movi`)
 1. Buy the domain from any registrar (e.g. Cloudflare, Porkbun, Namecheap).
@@ -44,7 +49,7 @@ Movi can be found by Google as it is; this only makes it faster and shows you ho
 3. Under **Sitemaps**, add `sitemap.xml` and `lists/sitemap.xml`.
 4. Under **URL inspection**, paste the home page and the lists page and press **Request indexing**.
 What Google can list: the home page, the text pages and the movie lists. Films, profiles and rankings inside the app are not
-pages of their own, on purpose: 435,000 pages with hardly anything on them would harm the site in search.
+pages of their own, on purpose: 433,000 pages with hardly anything on them would harm the site in search.
 
 ## 3. AdSense
 1. Sign up at <https://adsense.google.com> with your Google account (name, address, payment and tax details).

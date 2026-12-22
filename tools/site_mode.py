@@ -31,7 +31,7 @@ PARTS = {
         '<link rel="preconnect" href="https://upload.wikimedia.org">',
     ),
     "foot": (
-        "Film data is from Wikidata and descriptions are from Wikipedia. Posters are from TMDB and Wikimedia, or drawn by Movi.",
+        "Film data is from Wikidata and descriptions are from Wikipedia. Posters are from TMDB, Wikimedia Commons or drawn by Movi.",
         "Film data is from Wikidata and descriptions are from Wikipedia. Pictures are from Wikimedia Commons, and posters are drawn by Movi.",
     ),
     "credit": (
@@ -42,15 +42,15 @@ PARTS = {
         "",
     ),
     "pictures": (
-        "<b>Other pictures:</b> some posters are loaded from Wikimedia, as shown on the film's Wikipedia article. Where neither has one, Movi shows a freely licensed picture from <a href=\"https://commons.wikimedia.org/\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>, with its author and licence on the film's page, or a poster drawn by Movi itself.",
+        "<b>Other pictures:</b> where TMDB has no poster, Movi shows a freely licensed or public-domain picture from <a href=\"https://commons.wikimedia.org/\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>, with its author and licence on the film's page, or a poster drawn by Movi itself.",
         "<b>Pictures:</b> film pictures are freely licensed or public-domain files from <a href=\"https://commons.wikimedia.org/\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>, with the author and licence on each film's page. All other posters are drawn by Movi itself from the film's title, year and genre. They are not the films' official posters.",
     ),
     "terms": (
-        "and posters from TMDB and Wikimedia (see <a href=\"about.html\">About</a> for full credits). This product uses the TMDB API but is not endorsed or certified by TMDB.",
+        "and posters from TMDB and Wikimedia Commons (see <a href=\"about.html\">About</a> for full credits). This product uses the TMDB API but is not endorsed or certified by TMDB.",
         "and pictures from Wikimedia Commons (see <a href=\"about.html\">About</a> for full credits). Many posters are drawn by Movi and are not the films' official posters.",
     ),
     "privacy": (
-        "<b>TMDB</b> and <b>Wikimedia</b> serve the movie posters. Your browser loads them directly from them, so they receive your IP address and browser type, as any site you load a picture from does.",
+        "<b>TMDB</b> and <b>Wikimedia Commons</b> serve the movie posters. Your browser loads them directly from them, so they receive your IP address and browser type, as any site you load a picture from does.",
         "<b>Wikimedia Commons</b> serves the film pictures. Your browser loads them directly from there, so Wikimedia receives your IP address and browser type, as any site you load a picture from does.",
     ),
     "adlead": (

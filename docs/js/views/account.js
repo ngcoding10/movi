@@ -109,6 +109,10 @@ export function signInWithGoogle(btn) {
 // Picking does nothing permanent; it shows in one tap what ranking on Movi feels like.
 let wPairs = null;
 let wPair = 0;
+// The opening text and the empty frame of the pick stand in index.html, so that they show before any script has run.
+// Taken from there, so that drawing the page changes nothing on the screen.
+const W_COPY = document.querySelector(".boot .w-copy").outerHTML;
+const W_FRAME = document.querySelector(".boot .w-stage").outerHTML;
 function welcomePairs() {
   if (wPairs) return wPairs;
   // All ages: crowd-pleasers only, nothing dark or violent.
@@ -126,8 +130,8 @@ const wFilmHTML = (f, i) => `
     <span class="w-name">${esc(f.title)} <small>${yearText(f)}</small></span>
   </button>`;
 function welcomeStageHTML() {
-  // The welcome page is drawn before the film data arrives; the stage keeps its space and is filled in after.
-  if (!filmsLoaded()) return `<div class="w-stage" data-pending></div>`;
+  // The welcome page is drawn before the film data arrives; the pick is filled in after.
+  if (!filmsLoaded()) return W_FRAME;
   const { pairs, wall } = welcomePairs();
   if (!pairs.length) return "";
   const [a, b] = pairs[wPair % pairs.length];
@@ -172,8 +176,10 @@ export function fillWelcomeStage() {
   if (!slot || !filmsLoaded()) return;
   const next = document.createElement("div");
   next.innerHTML = welcomeStageHTML();
-  if (next.firstElementChild) slot.replaceWith(next.firstElementChild);
-  else slot.removeAttribute("data-pending");
+  const stage = next.firstElementChild;
+  if (!stage) return slot.remove();
+  stage.classList.add("still");      // its frame is on the screen already: no entrance
+  slot.replaceWith(stage);
   bindWelcomeStage(view);
 }
 
@@ -195,14 +201,7 @@ export function renderWelcome(view) {
   view.innerHTML = `
     <div class="welcome">
       <section class="w-hero" aria-labelledby="w-h1">
-        <div class="w-copy">
-          <h1 class="w-h1" id="w-h1">Rank every movie you've ever seen.</h1>
-          <p class="lead">Never pick a number again. Choose which of two films you liked more, and Movi turns your picks into 0–10 scores and a list that's truly yours.</p>
-          <div class="w-ctas">
-            <a class="btn primary lg" href="#join" data-wtab="signup">Create your free account</a>
-            <a class="linkish" href="#join" data-wtab="signin">I already have an account</a>
-          </div>
-        </div>
+        ${W_COPY}
         ${welcomeStageHTML()}
       </section>
       <section class="w-join" id="join" aria-labelledby="join-h">

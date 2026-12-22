@@ -2,7 +2,7 @@
 """Build Movi's film catalogue (docs/data) from Wikidata, adding new films without touching old ids.
 
     python3 tools/fetch_wikidata_films.py CACHE        # 1. every film on Wikidata (about an hour; resumable)
-    python3 tools/fetch_commons_credits.py CACHE       # 2. licence and author of the free images (slow; resumable)
+    python3 tools/fetch_commons_credits.py CACHE       # 2. licence and author of the free images (slow; run it again to go on)
     python3 tools/build_catalogue.py CACHE             # 3. this script (a few minutes, no network)
     python3 tools/build_lists.py                       # 4. the list pages
 
@@ -39,6 +39,7 @@ from wikidata_cache_reader import read_films, read_labels, read_names, years_of 
 
 DATA = os.path.join(os.path.dirname(HERE), "docs", "data")
 IDS = os.path.join(HERE, "film_ids.txt")
+COMMONS_POSTERS = os.path.join(HERE, "commons_posters.json")   # {film id: poster file on Commons} for films whose Wikidata entry names none
 CORE_SHARD, MORE_SHARD = 500, 250
 CORE_LINKS = 15             # first build only: new films with this many Wikipedia languages joined the core
 FIND_FILE = 1100            # films per search file, about 60 KB
@@ -240,18 +241,53 @@ def minutes(f):
     return vals[0] if vals else 0
 
 
-def image(f, commons):
-    """(image, credit) for the film's free picture, or (0, 0)."""
-    for prop in ("P3383", "P18"):
-        for name in f.get(prop, [])[:1]:
+def pictures_on_site():
+    """{Commons file: (image, credit)} for every picture the site shows now, so that nothing has to be looked up twice."""
+    load = lambda *p: json.load(open(os.path.join(DATA, *p), encoding="utf-8"))
+    out, index, art = {}, load("index.json"), load("art.json")
+    for n in range(0, len(index["films"]), index["shard"]):
+        for k, row in enumerate(load("details", f"{n // index['shard']}.json")):
+            if str(n + k) in art and len(row) > 6 and row[6]:
+                out[art[str(n + k)][5:]] = (art[str(n + k)], row[6])
+    if os.path.isdir(os.path.join(DATA, "more")):
+        for name in os.listdir(os.path.join(DATA, "more")):
+            out.update({row[5][5:]: (row[5], row[12]) for row in load("more", name) if len(row) > 12 and row[5] and row[12]})
+    return out
+
+
+# The title's lettering is no picture of a film: cut to the shape of a poster, only a few letters of it are left.
+LOGO = re.compile(r"(?<!cata)(?<!dia)(?<!pro)(?<!mono)(?<!epi)(?<!deca)logo(?!n)|wordmark|schriftzug|lettering|letras|inter-?title|title[ _]?card|titel(?![a-z])|(?<!un)(?<!en)title", re.I)
+
+# An upright picture is taken for the film's poster (and shown without a title) when its name says so; for old films
+# also when nothing in the name says otherwise. All others, photographs mostly, get the title next to them.
+POSTER = re.compile(r"poster|affiche|plakat|locandina|cartel|cartaz|plagát|plakát|juliste|lobby|handbill|program|ポスター|海报|海報|포스터|постер|плакат|афиш|pôster|\bads?\b|advert|herald", re.I)
+PHOTO = re.compile(r"\b(in|at|on|during|costumes?|photo|still|set|premi\w+|cropped|scene|portrait|theat(er|re)|museum)\b", re.I)
+
+
+def file_path(name):
+    name = name.replace(" ", "_")
+    return name[:1].upper() + name[1:]
+
+
+def image(f, commons, shown, poster=None, year=0):
+    """(image, credit) for the film's free picture, or (0, 0). `shown`: pictures_on_site(); `poster`: its file name in
+    tools/commons_posters.json."""
+    for prop, files in (("P3383", f.get("P3383", [])), ("", [poster] if poster else []), ("P18", f.get("P18", []))):
+        for name in files[:1]:
+            if prop != "P3383" and LOGO.search(name):
+                continue
+            if name not in commons and file_path(name) in shown:
+                return shown[file_path(name)]
             lic, who, w, h = commons.get(name, ["", "", 0, 0])
             ext = name.lower().rsplit(".", 1)[-1]
             if not lic or not w or not h or w < 180 or ext not in ("jpg", "jpeg", "png", "gif") or len(name.encode()) > 150:
                 continue
-            path = name.replace(" ", "_")
-            path = path[:1].upper() + path[1:]
+            if prop != "P3383" and w / h > (2 if ext in ("png", "gif") else 3):     # lettering again, mostly, or a thin strip
+                continue
+            path = file_path(name)
             md5 = hashlib.md5(path.encode()).hexdigest()
-            kind = "p" if prop == "P3383" and h > w or 1.32 <= h / w <= 1.62 else "i"
+            words = path.replace("_", " ")
+            kind = "p" if prop == "P3383" and h > w or 1.32 <= h / w <= 1.62 and (POSTER.search(words) or 0 < year < 1965 and not PHOTO.search(words)) else "i"
             size = 3 if w > 500 else 2 if w > 330 else 1
             return f"{kind}{size}{md5[:2]}/{path}", [lic, who]
     return 0, 0
@@ -360,6 +396,7 @@ def main():
         if q in films:
             films[q].update(facts)
     commons = json.load(open(os.path.join(cache, "commons.json"), encoding="utf-8"))
+    shown = pictures_on_site()
     print(f"{len(films)} items on Wikidata", flush=True)
     load = lambda *p: json.load(open(os.path.join(DATA, *p), encoding="utf-8"))
     index = load("index.json")
@@ -440,15 +477,16 @@ def main():
 
     # ---- core films: what Wikidata adds to them
     art = {}
+    posters = json.load(open(COMMONS_POSTERS, encoding="utf-8"))
     for i in range(n_core):
         f = films.get(ids[i]) if ids[i] else None
         row = details[i][:3]
+        pic, credit = image(f or {}, commons, shown, posters.get(str(i)), core[i][1])
+        if pic:
+            art[i] = pic
         if f:
             if f["article"]:    # articles get renamed; Wikidata keeps up
                 row[2] = f["article"].replace(" ", "_")
-            pic, credit = image(f, commons)
-            if pic:
-                art[i] = pic
             if not row[0]:
                 row[0] = people.names(f.get("P161", []), 8, True)
             row += [people.names(f.get("P57", []), 3), countries(f, labels), minutes(f), credit]
@@ -459,6 +497,8 @@ def main():
                 core[i][3] = 0
             if not core[i][2]:
                 core[i][2] = [genres.index(g) for g in order_genres(genre_names(f, labels))]
+        elif credit:
+            row += [[], [], 0, credit]
         details[i] = row
 
     # ---- the other films
@@ -472,7 +512,7 @@ def main():
         else:
             title, named = title_of(f, names.get(ids[i], []))
             year = year_of(f) or named
-            pic, credit = image(f, commons)
+            pic, credit = image(f, commons, shown, None, year)
             desc = compact(f["desc"], 200)
             if not desc or PLAIN_DESC.match(desc) or key(desc) == key(title):
                 desc = 0
@@ -569,7 +609,7 @@ def main():
         f.write("\n".join(q or "-" for q in ids) + "\n")
     # A content hash in the data URLs lets browsers keep the files until a rebuild changes them.
     with open(os.path.join(os.path.dirname(DATA), "js", "data-version.js"), "w", encoding="utf-8") as f:
-        f.write(f'// Written by tools/build_catalogue.py. Changes whenever the film data changes.\nexport const DATA_VERSION = "{written.hexdigest()[:12]}";\n')
+        f.write(f'// Written by tools/build_catalogue.py. Changes whenever the film data changes.\nexport const DATA_VERSION = "{written.hexdigest()[:12]}";\nexport const SIZE = {{ total: {total}, core: {n_core}, shard: {CORE_SHARD}, more: {MORE_SHARD} }};\n')
     print(f"{total} films ({n_core} core, {len(tail)} more), {len(files)} search files; free images: {len(art)} core, {stats['image']} more; "
           f"of the others {stats['article']} have an English article, {stats['genre']} a genre, {stats['no year']} no year")
 

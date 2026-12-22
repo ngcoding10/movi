@@ -1,5 +1,5 @@
 import { norm } from "./util.js";
-import { DATA_VERSION } from "./data-version.js";
+import { DATA_VERSION, SIZE } from "./data-version.js";
 import { createFuzzyIndex } from "./fuzzy.js";
 
 // Versioned URLs: the browser may reuse its copy without asking the server, until the data changes.
@@ -30,18 +30,31 @@ export function loadFilms() {
   return (ready ||= load().catch((e) => { ready = null; throw e; }));
 }
 
+// A film of the core. Its title is normalised for searching when that is first needed, which prepareTitles spreads out:
+// doing all of them at once would hold up a slow phone just as the first screen appears.
+class CoreFilm {
+  #n = null;
+  constructor(id, [title, year, g, pop, alt]) {
+    Object.assign(this, { id, title, year, g, pop, art: 0 });
+    // `alt`: a film's other names ("Se7en" for "Seven"), so search and list matching find it either way.
+    this.alt = (alt || []).map(norm).filter(Boolean);
+  }
+  get n() { return (this.#n ??= norm(this.title)); }
+}
+function prepareTitles(films, from = 0) {
+  const end = Math.min(films.length, from + 3000);
+  for (let i = from; i < end; i++) films[i].n;
+  if (end < films.length) setTimeout(prepareTitles, 30, films, end);
+}
+
 async function load() {
-  // Free pictures come with the first screen where they are the only ones; otherwise a moment later.
-  const art = dataFile("art.json").catch(() => null);
-  if (!freeArtOnly) loadPosters(0);
   const raw = await dataFile("index.json");
   const db = {
     genres: raw.genres,
     shard: raw.shard,
     more: raw.more,
     total: raw.total,
-    // `alt` holds a film's other names ("Se7en" for "Seven"), so search and list matching find it either way.
-    films: raw.films.map(([title, year, g, pop, alt], id) => ({ id, title, year, g, pop, art: 0, n: norm(title), alt: (alt || []).map(norm).filter(Boolean) })),
+    films: raw.films.map((row, id) => new CoreFilm(id, row)),
   };
   // A film's id is its position in the catalogue and never changes (rankings are saved by id), so new films
   // are added at the end. Anything that wants "most popular first" uses this order, not the ids.
@@ -49,10 +62,8 @@ async function load() {
   const counts = new Array(db.genres.length).fill(0);
   db.byPop.slice(0, 3000).forEach((f) => f.g.forEach((g) => counts[g]++));
   db.genreFreq = counts.map((c) => Math.max(c, 1) / 3000);
-  const placeArt = (a) => { for (const id in a || {}) if (db.films[id]) db.films[id].art = a[id]; };
-  if (freeArtOnly) placeArt(await art);
-  else art.then((a) => { placeArt(a); if (DB) postersArrived(); });
   DB = db;
+  setTimeout(prepareTitles, 300, db.films);
   return DB;
 }
 
@@ -60,14 +71,14 @@ export const genreFreq = (name) => DB.genreFreq[DB.genres.indexOf(name)] ?? 0.05
 
 /** False until the film database has arrived; the welcome page can be drawn before it does. */
 export const filmsLoaded = () => DB !== null;
-/** How many films there are in all, and how many of them are here from the start. */
-export const filmCount = () => DB.total;
-export const coreCount = () => DB.films.length;
+/** How many films there are in all (known before the database arrives), and how many of them are here from the start. */
+export const filmCount = () => DB?.total ?? SIZE.total;
+export const coreCount = () => DB?.films.length ?? SIZE.core;
 /** Every core film, most popular first. */
 export const allFilms = () => DB.byPop;
 /** A film's title and other names, normalised for matching. */
 export const namesOf = (f) => (f.alt.length ? [f.n, ...f.alt] : [f.n]);
-export const genres = () => DB.genres;
+export const genres = () => DB?.genres ?? [];
 export const genreNames = (f) => f.g.map((i) => DB.genres[i]);
 export const genreIndex = (name) => DB.genres.indexOf(name);
 /** True for every id the catalogue has, whether or not that film is here yet. */
@@ -130,9 +141,10 @@ addEventListener("online", async () => {
 });
 
 // ---------- Posters ----------
-// Two sources of artwork, and one rule: posters from TMDB (and from English Wikipedia) may only be shown while the
-// site carries no ads, so a publisher ID in docs/config.js switches the whole site to artwork under a free licence
-// from Wikimedia Commons. A film with neither gets a poster drawn by Movi (title-poster.js).
+// Two sources of artwork, and one rule: posters from TMDB may only be shown while the site carries no ads, so a
+// publisher ID in docs/config.js switches the whole site to artwork under a free licence from Wikimedia Commons.
+// A film with neither gets a poster drawn by Movi (title-poster.js). Posters that Wikipedia itself hosts are "fair
+// use" there and not free to use, so Movi never shows those. Which film has what is read when a poster is needed.
 export const freeArtOnly = /^ca-pub-\d+$/.test(window.MOVI_CONFIG?.adsense?.client || "");
 const POSTER_SHARD = 1000;
 const posterShards = new Map();   // n -> array of posters, or null while it is on its way
@@ -141,33 +153,51 @@ const postersArrived = () => { clearTimeout(posterTimer); posterTimer = setTimeo
 function loadPosters(n) {
   if (posterShards.has(n)) return;
   posterShards.set(n, null);
-  dataFile(`posters/${n}.json`).catch(() => []).then((rows) => { posterShards.set(n, rows); if (DB) postersArrived(); });
+  dataFile(`posters/${n}.json`).catch(() => []).then((rows) => { posterShards.set(n, rows); postersArrived(); });
+}
+let artHere = false, artAsked = false;     // art.json: the free pictures of the core films
+function loadArt() {
+  if (artAsked) return;
+  artAsked = true;
+  dataFile("art.json").catch(() => ({})).then((art) => {
+    for (const id in art) if (DB.films[id]) DB.films[id].art = art[id];
+    artHere = true;
+    postersArrived();
+  });
 }
 
 const TMDB_SIZES = { s: "w185", m: "w342", l: "w500" };
-const WIKI = "https://upload.wikimedia.org/wikipedia/";
+const COMMONS = "https://upload.wikimedia.org/wikipedia/commons/";
 // An image is "<kind><size><Commons path>" (see build_catalogue.py). Commons serves fixed widths, never wider than the file.
 const COMMONS_WIDTH = { 1: null, 2: { s: 250, m: 330, l: 330 }, 3: { s: 250, m: 330, l: 500 } };
 function commonsUrl(art, size) {
   const [dir, name] = [art.slice(2, 4), encodeURIComponent(art.slice(5))];
   const width = COMMONS_WIDTH[art[1]]?.[size];
   const path = `${dir[0]}/${dir}/${name}`;
-  return width ? `${WIKI}commons/thumb/${path}/${width}px-${name}` : `${WIKI}commons/${path}`;
+  return width ? `${COMMONS}thumb/${path}/${width}px-${name}` : `${COMMONS}${path}`;
 }
 
 /** The film's artwork: {url, kind}, kind "poster" or "picture" (another image of the film); null when it has none; undefined while that isn't known yet. */
 export function artwork(f, size = "m") {
-  if (!freeArtOnly && f.id < DB.films.length) {
+  const core = f.id < DB.films.length;
+  if (core && !freeArtOnly) {
     const n = Math.floor(f.id / POSTER_SHARD);
     const rows = posterShards.get(n);
     if (!rows) { loadPosters(n); return undefined; }
     const p = rows[f.id % POSTER_SHARD];
-    if (p) return { kind: "poster", url: p[0] === "~" ? `https://image.tmdb.org/t/p/${TMDB_SIZES[size] || "w342"}${p.slice(1)}` : p.startsWith("http") ? p : WIKI + p };
+    if (p) return { kind: "poster", url: `https://image.tmdb.org/t/p/${TMDB_SIZES[size] || "w342"}${p}` };
   }
+  if (core && !artHere) { loadArt(); return undefined; }
   return f.art ? { kind: f.art[0] === "p" ? "poster" : "picture", url: commonsUrl(f.art, size) } : null;
 }
 
 // ---------- Details ----------
+/** For a link to a film: asks for its file at the same time as the film list, so that both are here together. */
+export function fetchAhead(id) {
+  const path = id < SIZE.core ? `details/${Math.floor(id / SIZE.shard)}.json` : `more/${Math.floor((id - SIZE.core) / SIZE.more)}.json`;
+  if (Number.isInteger(id) && id >= 0 && id < SIZE.total) dataUrl(path).catch(() => {});
+}
+
 const ARTICLE = { 1: (f) => f.title, 2: (f) => `${f.title} (film)`, 3: (f) => `${f.title} (${f.year} film)` };
 
 /** {cast, plot, href, directors, countries, minutes, credit, about, failed} */

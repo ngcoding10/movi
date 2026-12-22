@@ -2,7 +2,7 @@
 
 Beli for movies. Rank every film you've seen by picking which one you liked more. Follow friends, see what they're watching, and find what to watch next.
 
-The app lives in [`docs/`](docs/). It's plain HTML, CSS and JavaScript modules with no build step, plus a database of **about 435,000 films**: every one we could find on Wikidata. It runs in two modes:
+The app lives in [`docs/`](docs/). It's plain HTML, CSS and JavaScript modules with no build step, plus a database of **about 433,000 films**: every one we could find on Wikidata. It runs in two modes:
 
 - **Demo mode** (the default). Everything is saved in your browser, alongside a small made-up community of sample members so the social features have something to show. No server needed.
 - **Live mode.** Real accounts and real friends, backed by Google Firebase. You turn it on by pasting two public values into `docs/config.js`; see [Backend](#backend).
@@ -87,7 +87,7 @@ How live mode behaves:
 
 In the repo, go to **Settings → Pages**. Under Source, pick **Deploy from a branch**, then choose the branch and the **/docs** folder. The site appears at `https://<user>.github.io/<repo>/`. On phones you can add it to the home screen and it opens full-screen like an app, with a back arrow on sub-pages.
 
-Speed: the first visit downloads about 0.9 MB in all (most of it film data, compressed), and repeat visits reuse the browser's copy until the data changes. Everything about lesser-known films comes in small files when it is needed. Link previews (Open Graph), app icons, `robots.txt`, `sitemap.xml` and a `404.html` that redirects into the app are included.
+Speed: the first visit downloads about 0.8 MB in all (most of it film data, compressed), and repeat visits reuse the browser's copy until the data changes. Everything about lesser-known films comes in small files when it is needed. Link previews (Open Graph), app icons, `robots.txt`, `sitemap.xml` and a `404.html` that redirects into the app are included.
 
 ## How the code is organized
 
@@ -134,13 +134,13 @@ npm run e2e:live                              # two people using live mode again
 
 ## The film database
 
-About 435,000 films. A film's id is its position in the catalogue, and rankings are saved by that id, so **ids never change and films are only ever added at the end**. `tools/film_ids.txt` keeps the Wikidata item of every id. The first 43,000 (the "core") are in `docs/data/index.json`, which the site downloads at the start; the others are in small files that are fetched when a search, a list or a link needs them. [`tools/build_catalogue.py`](tools/build_catalogue.py) explains every file.
+About 433,000 films. A film's id is its position in the catalogue, and rankings are saved by that id, so **ids never change and films are only ever added at the end**. `tools/film_ids.txt` keeps the Wikidata item of every id. The first 43,000 (the "core") are in `docs/data/index.json`, which the site downloads at the start; the others are in small files that are fetched when a search, a list or a link needs them. [`tools/build_catalogue.py`](tools/build_catalogue.py) explains every file.
 
 To add the films that Wikidata has gained since the last time (once or twice a year is plenty):
 
 ```bash
 python3 tools/fetch_wikidata_films.py /tmp/wd      # about an hour, can be stopped and continued
-python3 tools/fetch_commons_credits.py /tmp/wd     # authors and licences of the pictures; slow, can be continued
+python3 tools/fetch_commons_credits.py /tmp/wd     # authors and licences of the pictures; slow, run it again to go on
 python3 tools/build_catalogue.py /tmp/wd
 python3 tools/site_mode.py                         # the pages, the poster files and the lists
 python3 tests/site_check.py
@@ -148,6 +148,6 @@ python3 tests/site_check.py
 
 Where it comes from:
 
-- **[Wikidata](https://www.wikidata.org/)** (CC0): which films exist, titles, years, directors, countries, running times, and genres and cast where the older data had none. Left out: adverts, music videos, newsreels, adult films, and entries that are nothing but a title.
+- **[Wikidata](https://www.wikidata.org/)** (CC0): which films exist, titles, years, directors, countries, running times, and genres and cast where the older data had none. Left out: adverts, music videos, newsreels, TV episodes, adult films, and entries that are nothing but a title.
 - **Wikipedia** (CC BY-SA 4.0): the first 39,259 films came from the [wikipedia-movie-data](https://github.com/prust/wikipedia-movie-data) collection, with descriptions, cast and genres. For other films the page asks Wikipedia for the opening lines of the article when it is opened.
-- **Pictures**: freely licensed files from Wikimedia Commons, each with its author and licence, and posters Movi draws itself. While the site has no ads, it also shows posters from TMDB (`tools/posters.json`, kept up with `tools/fetch_tmdb_posters.py`). TMDB allows that only for a non-commercial site, so an AdSense ID in `docs/config.js` switches all of it off; see [`tools/site_mode.py`](tools/site_mode.py). This product uses the TMDB API but is not endorsed or certified by TMDB.
+- **Pictures**: freely licensed files from Wikimedia Commons, each with its author and licence, and posters Movi draws itself. Which file belongs to a film comes from Wikidata, or from `tools/commons_posters.json` where Wikidata names none. Files that Wikipedia itself hosts are "fair use" there, not free, and are never used; `tests/site_check.py` fails if one comes back. While the site has no ads, it also shows posters from TMDB (`tools/posters.json`, kept up with `tools/fetch_tmdb_posters.py`). TMDB allows that only for a non-commercial site, so an AdSense ID in `docs/config.js` switches all of it off; see [`tools/site_mode.py`](tools/site_mode.py). This product uses the TMDB API but is not endorsed or certified by TMDB.

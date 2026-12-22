@@ -4,7 +4,7 @@
 .poster, .pst, .w-poster { container-type: inline-size; }
 .tp { position: absolute; inset: 0; overflow: hidden; text-align: left; font-family: Poppins, system-ui, sans-serif; }
 .tp > svg, .tp > img { position: absolute; left: 0; top: 0; width: 100%; height: 63.4%; overflow: hidden; display: block; fill: none; stroke: none; }
-.tp > img { object-fit: cover; object-position: 50% 25%; }
+.tp > img { object-fit: cover; object-position: 50% 25%; background: #d8d3c8; /* behind a picture with see-through parts */ }
 .tp > div { position: absolute; left: 0; right: 0; bottom: 0; height: 36.6%; box-sizing: border-box; padding: 5cqw 7cqw 6cqw; display: flex; flex-direction: column; justify-content: space-between; }
 .tp b { font-weight: 700; font-size: calc(var(--tp) * .5cqw); line-height: 1.06; letter-spacing: -.022em; color: inherit; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; margin-top: -.08em; padding-bottom: .1em; }
 .tp b span { white-space: nowrap; }

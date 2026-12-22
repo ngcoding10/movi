@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Look up the licence, author and size of every Wikimedia Commons image that Wikidata lists for a film.
+"""Look up the licence, author and size of every Wikimedia Commons image that Wikidata lists for a film, and of the
+Commons posters named in tools/commons_posters.json.
 
 Usage: python3 tools/fetch_commons_credits.py CACHE_DIR [--minutes=60]      (after tools/fetch_wikidata_films.py)
 
@@ -7,7 +8,8 @@ Writes CACHE_DIR/commons.json: {"File name.jpg": [licence, author, width, height
 ("CC BY-SA 4.0", "Public domain") or "" when the file has no clearly free licence, and then Movi never uses it.
 Two sources: Commons' structured data through the public QLever copy (fast), then the Commons API for files whose
 structured data says nothing. The API allows few requests, so that part is slow on purpose; what it does not reach
-within --minutes is picked up by the next run.
+within --minutes (or before Commons stops answering for a while) is picked up by the next run. Pictures
+that the site shows already are not asked about again, so an empty CACHE_DIR/commons.json is fine too.
 """
 import html
 import json
@@ -20,6 +22,7 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from build_catalogue import LOGO, file_path, pictures_on_site  # noqa: E402
 from wikidata_cache_reader import read_films  # noqa: E402
 
 AGENT = "movi-data-build/1.0"
@@ -85,12 +88,15 @@ def main():
     minutes = next((float(a.split("=")[1]) for a in sys.argv if a.startswith("--minutes=")), 60)
     path = os.path.join(cache, "commons.json")
     known = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
-    names = []
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "commons_posters.json"), encoding="utf-8") as f:
+        names = list(json.load(f).values())
     for f in sorted(read_films(cache).values(), key=lambda f: -int(f.get("links") or 0)):   # the best-known films first
         for p in ("P3383", "P18"):
-            names += [n for n in f.get(p, [])[:1] if n.lower().rsplit(".", 1)[-1] in ("jpg", "jpeg", "png", "gif")]
+            names += [n for n in f.get(p, [])[:1] if (p == "P3383" or not LOGO.search(n)) and n.lower().rsplit(".", 1)[-1] in ("jpg", "jpeg", "png", "gif")]
     names = list(dict.fromkeys(names))
-    print(f"{len(names)} images, {sum(n in known for n in names)} known", flush=True)
+    shown = pictures_on_site()
+    total, names = len(names), [n for n in names if n in known or file_path(n) not in shown]
+    print(f"{total} images, {total - len(names) + sum(n in known for n in names)} known", flush=True)
 
     def save():
         with open(path + ".part", "w", encoding="utf-8") as f:

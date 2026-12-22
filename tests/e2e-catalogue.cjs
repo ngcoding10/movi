@@ -18,8 +18,8 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
 
 (async () => {
   const browser = await chromium.launch();
-  // A fresh visitor. `ads`: with an AdSense ID set. `world`: what an earlier visit left in this browser.
-  async function visitor({ ads = false, world = null, width = 1280, wiki = { type: 'standard', extract: 'Opening lines from Wikipedia.' }, block = null } = {}) {
+  // A fresh visitor. `ads`: with an AdSense ID set. `live`: as on the real site, where a guest's page starts without a backend. `world`: what an earlier visit left in this browser.
+  async function visitor({ ads = false, live = false, world = null, width = 1280, wiki = { type: 'standard', extract: 'Opening lines from Wikipedia.' }, block = null } = {}) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 } });
     const hosts = new Set(), errors = [], asked = [];
     ctx.on('request', (r) => { const u = new URL(r.url()); hosts.add(u.host); asked.push(u.host + u.pathname); });
@@ -30,13 +30,14 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
       if (/image\.tmdb\.org|upload\.wikimedia\.org/.test(u.host)) return r.fulfill({ contentType: 'image/png', body: PIXEL });
       return r.abort();
     });
-    await ctx.route('**/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `window.MOVI_CONFIG={adsense:{client:"${ads ? 'ca-pub-1234567890123456' : ''}",slots:{}}};` }));
+    await ctx.route('**/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `window.MOVI_CONFIG={${live ? 'firebase:{apiKey:"test",projectId:"test"},' : ''}adsense:{client:"${ads ? 'ca-pub-1234567890123456' : ''}",slots:{}}};` }));
     if (block) await ctx.route(block, (r) => r.abort());
     if (world) await ctx.addInitScript((w) => { for (const k in w) if (localStorage.getItem(k) === null) localStorage.setItem(k, w[k]); }, world);
     const page = await ctx.newPage();
     page.setDefaultTimeout(15000);
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::/.test(m.text())) errors.push(m.text()); });
+    page.asked = asked;
     return { ctx, page, hosts, errors, asked };
   }
   const signUp = async (page) => {
@@ -57,6 +58,78 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
   ok(CORE > 39259 && index.total > 400000, `the catalogue holds ${index.total} films, ${CORE} of them from the start`);
   ok(fs.readdirSync(path.join(DATA, 'more')).length === shards, 'every film outside the core has a file');
   ok(index.films[0][0] === 'Toy Story 3' && index.films[1][0] !== undefined, 'the first film is still the first film');
+
+  // ---- the first screen, before the film data is there
+  {
+    // Opens an address with the start-up file held back. `then` runs while it is; after it, the file is let through.
+    const slow = async (hash, then, { world = null, width = 390 } = {}) => {
+      const v = await visitor({ live: true, world, width });
+      let open;
+      const gate = new Promise((r) => { open = r; });
+      await v.ctx.route('**/data/index.json*', async (r) => { await gate; await r.continue(); });
+      await v.page.addInitScript(() => { window.shift = 0; new PerformanceObserver((l) => l.getEntries().forEach((e) => { if (!e.hadRecentInput) window.shift += e.value; })).observe({ type: 'layout-shift', buffered: true }); });
+      await v.page.goto(BASE + hash);
+      await v.page.waitForFunction(() => document.body.dataset.route || document.querySelector('.reel'));
+      await then(v.page);
+      open();
+      return v;
+    };
+    const place = (page) => page.evaluate(() => ['.w-h1', '.welcome .lead', '.w-ctas .btn', '.w-q', '.w-poster'].map((s) => { const r = document.querySelector(`#view ${s}`).getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y + scrollY), Math.round(r.height)].join(); }).join(' '));
+    for (const width of [390, 1280]) {
+      let before;
+      const v = await slow('', async (page) => {
+        await page.waitForSelector('#auth-form');
+        before = await place(page);
+        ok(await page.isVisible('.w-ctas .btn') && !(await page.isVisible('.reel')), `${width}: the welcome page is there without the film data`);
+        ok(!page.asked.some((a) => /data\/(art|posters)/.test(a)), `${width}: and asks for no pictures yet`);
+        await page.fill('[name=display_name]', 'Typed Early');
+      }, { width });
+      await v.page.waitForSelector('.w-film[data-wpick]');
+      await v.page.waitForTimeout(400);
+      ok(before === await place(v.page), `${width}: nothing moves when the films arrive`, `${before}\n${await place(v.page)}`);
+      ok(await v.page.evaluate(() => window.shift) < 0.02, `${width}: no layout shift`, String(await v.page.evaluate(() => window.shift)));
+      ok(await v.page.inputValue('[name=display_name]') === 'Typed Early', `${width}: what was typed stays`);
+      await v.page.click('.w-film[data-wpick="0"]');
+      ok(/goes higher/.test(await v.page.textContent('#w-said')), `${width}: the pick works`);
+      ok(!v.errors.length, `${width}: no errors`, v.errors.join('\n'));
+      await v.ctx.close();
+    }
+    let v = await slow('#/search', async (page) => { await page.fill('#q', 'inception'); await page.focus('#q'); });
+    await v.page.waitForSelector('#results .card [data-film="12"], #results [data-film="12"]');
+    ok(await v.page.evaluate(() => document.activeElement.id === 'q' && document.activeElement.value === 'inception' && document.querySelectorAll('#gchips .chip').length > 15), 'a search typed before the films are there is answered once they are, and the field keeps its focus');
+    ok(!v.errors.length, 'search before the films: no errors', v.errors.join('\n'));
+    await v.ctx.close();
+    v = await slow('#/discover', async (page) => {
+      ok(/Browse [\d,]+ films/.test(await page.textContent('.hero')) && await page.locator('.frame .poster').count() > 9, 'Discover shows its opening and plain cards');
+      await page.click('.hero a[href="#/welcome"]');
+      await page.waitForSelector('#auth-form');
+    });
+    await v.page.waitForSelector('.w-film[data-wpick]');
+    ok(await v.page.evaluate(() => document.body.dataset.route === 'welcome'), 'moving on to another screen before the films are there works');
+    await v.ctx.close();
+    v = await slow(`#/film/${CORE + 5}`, async (page) => { await page.waitForSelector('#sheet .loading'); });
+    await v.page.waitForFunction((t) => document.querySelector('#sheet')?.textContent.includes(t), inTail(CORE + 5)[0]);
+    await v.page.waitForSelector('#view .card .hit', { state: 'attached' });
+    ok(!v.errors.length, 'a link to a film shows the film, with Discover behind it', v.errors.join('\n'));
+    await v.ctx.close();
+    v = await slow('#/film/12', async (page) => { await page.click('#sheet .close'); });
+    await v.page.waitForSelector('#view .card .hit');
+    ok(await v.page.evaluate(() => document.querySelector('#sheet').hidden), 'a film closed before it was there stays closed');
+    await v.ctx.close();
+    for (const hash of ['#/leaderboard', '#/u/somebody']) {
+      v = await slow(hash, async (page) => { ok(/Sign in to see this/.test(await page.textContent('#view')), `${hash} answers a visitor without waiting for films`); });
+      await v.ctx.close();
+    }
+    v = await visitor({ world: { 'movi.hadSession': '1' }, block: '**/js/app.js' });
+    await v.page.goto(BASE);
+    ok(!(await v.page.isVisible('.welcome')) && await v.page.isVisible('.reel'), 'someone who was signed in never sees the welcome page flash by');
+    await v.ctx.close();
+    const plain = await browser.newContext({ javaScriptEnabled: false });
+    const p = await plain.newPage();
+    await p.goto(BASE);
+    ok(await p.isVisible('.boot h1') && await p.isVisible('.boot-note') && !(await p.isVisible('.w-ctas')) && await p.isVisible('.intro'), 'without JavaScript: the text, a note, and no dead buttons');
+    await plain.close();
+  }
 
   // ---- search beyond the core
   let world;
@@ -211,13 +284,14 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
     const sheet = await page.textContent('#sheet');
     if (ads) {
       ok(![...v.hosts].some((h) => /tmdb/.test(h)), 'with ads: nothing is asked of TMDB anywhere in the app', [...v.hosts].join());
-      ok(!v.asked.some((a) => /data\/posters|wikipedia\/en\//.test(a)), 'with ads: no poster file and no fair-use picture either');
+      ok(!v.asked.some((a) => /data\/posters/.test(a)), 'with ads: no poster file either');
       ok(!/TMDB/.test(foot), 'with ads: Settings doesn\'t credit TMDB');
       ok(/Picture: .+Wikimedia Commons/.test(sheet), 'with ads: a free picture has its author and licence next to it', sheet.slice(0, 600));
       ok(!v.hosts.has('pagead2.googlesyndication.com'), 'with ads: no ad code inside the app or on the sign-in screen');
     } else {
       ok(v.hosts.has('image.tmdb.org') && /TMDB/.test(foot), 'without ads: TMDB posters with their credit');
     }
+    ok(!v.asked.some((a) => /wikimedia\.org\/wikipedia\/(?!commons\/)|thumb\.wikimedia/.test(a)), `${ads ? 'with' : 'without'} ads: no picture that Wikipedia itself hosts`);
     const boxes = await page.evaluate(() => [...document.querySelectorAll('.poster')].map((p) => [p.querySelector('.tp, img, .wait') !== null, p.querySelector('.wait') !== null]));
     ok(boxes.length > 5 && boxes.every(([filled, waiting]) => filled && !waiting), `${ads ? 'with' : 'without'} ads: every poster frame is filled`);
     ok(!v.errors.length, `${ads ? 'with' : 'without'} ads: no errors`, v.errors.join('\n'));

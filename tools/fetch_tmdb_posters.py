@@ -4,7 +4,7 @@
     TMDB_API_KEY=... python3 tools/fetch_tmdb_posters.py
 
 Posters are the only thing Movi takes from TMDB. They are kept in tools/posters.json: one entry for every film id of the
-core, "~/name.jpg" for a TMDB poster, a path or address for one from Wikimedia, "" for none. With ads on, the site
+core, "/name.jpg" for its TMDB poster or "" for none. With ads on, the site
 doesn't use the file at all. The key is free (themoviedb.org, Settings > API) and never goes into the website.
 """
 import concurrent.futures as cf
@@ -84,7 +84,7 @@ def main():
                 print("error", films[i][:2], e, flush=True)
                 continue
             if path:
-                posters[i] = "~" + path
+                posters[i] = path
                 found += 1
             if n % 1000 == 0:
                 save()

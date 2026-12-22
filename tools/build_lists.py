@@ -105,10 +105,8 @@ def commons_url(art, size):
 def picture(f, size="m"):
     """(address, is it a poster) of the film's artwork; ("", False) for a poster drawn by Movi."""
     p = f["poster"]
-    if p.startswith("~"):
-        return f"https://image.tmdb.org/t/p/{TMDB[size]}{p[1:]}", True
     if p:
-        return p if p.startswith("http") else "https://upload.wikimedia.org/wikipedia/" + p, True
+        return f"https://image.tmdb.org/t/p/{TMDB[size]}{p}", True
     return (commons_url(f["art"], size), f["art"][0] == "p") if f["art"] else ("", False)
 
 
@@ -118,7 +116,7 @@ def poster_html(f, size, load, alt=True):
     facts = f'data-id="{f["id"]}" data-title="{e(f["title"])}" data-year="{f["year"]}" data-genres="{e("|".join(f["genres"]))}"'
     w, h = (342, 513) if size == "m" else (185, 278)
     if url and poster:
-        return f'<img class="pst" src="{e(url)}" alt="{e("Poster for " + f["title"]) if alt else ""}" width="{w}" height="{h}" {load} decoding="async" referrerpolicy="no-referrer" {facts}>'
+        return f'<img class="pst" src="{e(url)}" alt="{e(("Poster for " if f["poster"] else "Artwork for ") + f["title"]) if alt else ""}" width="{w}" height="{h}" {load} decoding="async" referrerpolicy="no-referrer" {facts}>'
     return f'<span class="pst drawn" {facts}{f" data-picture={chr(34)}{e(url)}{chr(34)}" if url else ""}>{e(f["title"]) if alt else ""}</span>'
 
 
@@ -228,7 +226,7 @@ def crumbs(*steps):
 
 
 FOOT = FOOT.replace("{pictures}", "Pictures are free files from Wikimedia Commons, credited next to them. All other posters are drawn by Movi and are not the films' official posters." if ADS
-                    else "Posters are from TMDB and Wikimedia, or drawn by Movi. This product uses the TMDB API but is not endorsed or certified by TMDB.")
+                    else "Posters are from TMDB, free files from Wikimedia Commons (credited next to them) or drawn by Movi. This product uses the TMDB API but is not endorsed or certified by TMDB.")
 
 
 def how_text(lst, stats):

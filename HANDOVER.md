@@ -60,7 +60,7 @@ Supabase is reached through supabase-js 2.45.4 from jsDelivr (`+esm`).
 | Leaderboard / Discover | `topFilms` (RPC `top_films`, `views/discover.js`), `listProfiles` ordered by `ranked_count` (`views/social.js`) | aggregate, profiles |
 | Watch together | `getWatchlist`, `rankingsOfUsers` (`views/social.js`) | watchlists and rankings of the chosen friends |
 
-Images come straight from `image.tmdb.org` (no key) and `upload.wikimedia.org`; with ads on, only from Wikimedia Commons (`tools/site_mode.py`). Opening a film without a stored description asks `en.wikipedia.org` for one. The film database is static JSON on the same site.
+Images come straight from `image.tmdb.org` (no key) and Wikimedia Commons (`upload.wikimedia.org/wikipedia/commons/`); with ads on, only from Commons (`tools/site_mode.py`). Never from `upload.wikimedia.org/wikipedia/en/`: those files are not free. Opening a film without a stored description asks `en.wikipedia.org` for one. The film database is static JSON on the same site.
 
 ---
 
@@ -170,8 +170,8 @@ The film database is fetched with `cache: "force-cache"` and versioned URLs (`do
 
 ## 8. Static film database (no backend)
 
-- About 435,000 films. **A film's id is its position in the catalogue: never re-sort, never delete, only add at the end.** Since December 2026 ids go beyond `docs/data/index.json` (the 43,000 best-known films): the rest are in `docs/data/more/N.json`, found by id, and `docs/data/find/N.json`, found by title.
-- `docs/data/details/N.json`: descriptions, cast, directors, countries, running times of the core films. `docs/data/art.json`: free pictures. `docs/data/posters/N.json`: TMDB posters, there only while the site has no ads.
+- About 433,000 films. **A film's id is its position in the catalogue: never re-sort, never delete, only add at the end.** Since December 2026 ids go beyond `docs/data/index.json` (the 43,000 best-known films): the rest are in `docs/data/more/N.json`, found by id, and `docs/data/find/N.json`, found by title.
+- `docs/data/details/N.json`: descriptions, cast, directors, countries, running times of the core films. `docs/data/art.json`: free pictures, read when a film without a TMDB poster is shown. `docs/data/posters/N.json`: TMDB posters, there only while the site has no ads.
 - Built offline by `tools/build_catalogue.py` from Wikidata; the README has the commands. `tools/fetch_tmdb_posters.py` needs `TMDB_API_KEY` in the environment (never committed).
 
 ---

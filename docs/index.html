@@ -29,9 +29,10 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Movi","url":"https://ngcoding10.github.io/movi/","description":"A free app for ranking the movies you've seen by picking which one you liked more."}</script>
   <title>Movi: rank every movie you've seen</title>
   <!-- mode:connect --><link rel="preconnect" href="https://image.tmdb.org"><!-- /mode -->
-  <!-- Fonts are served from this site (fonts/fonts.css); the two the first screen needs are fetched early. -->
+  <!-- Fonts are served from this site (fonts/fonts.css); those the first screen needs are fetched early. -->
   <link rel="preload" href="fonts/poppins-400-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/poppins-600-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/poppins-700-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
@@ -39,18 +40,41 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="title-poster.css">
+  <!-- Every script the app starts with, so that none waits for another to ask for it. -->
   <link rel="modulepreload" href="js/app.js">
+  <link rel="modulepreload" href="js/util.js">
   <link rel="modulepreload" href="js/films.js">
   <link rel="modulepreload" href="js/data-version.js">
-  <link rel="modulepreload" href="js/title-poster.js">
+  <link rel="modulepreload" href="js/fuzzy.js">
   <link rel="modulepreload" href="js/tail.js">
+  <link rel="modulepreload" href="js/title-poster.js">
   <link rel="modulepreload" href="js/state.js">
+  <link rel="modulepreload" href="js/model.js">
+  <link rel="modulepreload" href="js/core.js">
+  <link rel="modulepreload" href="js/variety.js">
+  <link rel="modulepreload" href="js/ui.js">
+  <link rel="modulepreload" href="js/film-sheet.js">
+  <link rel="modulepreload" href="js/rank-flow.js">
+  <link rel="modulepreload" href="js/matcher.js">
   <link rel="modulepreload" href="js/api/index.js">
+  <link rel="modulepreload" href="js/views/account.js">
+  <link rel="modulepreload" href="js/views/discover.js">
+  <link rel="modulepreload" href="js/views/feed.js">
+  <link rel="modulepreload" href="js/views/lists.js">
+  <link rel="modulepreload" href="js/views/profile.js">
+  <link rel="modulepreload" href="js/views/social.js">
+  <link rel="modulepreload" href="js/views/torank.js">
   <script src="config.js" defer></script>
   <script src="analytics.js" defer></script>
 </head>
 <body>
-  <script>document.documentElement.classList.add("js")</script>
+  <script>
+    // "hi": a visitor who isn't signed in, on the home page. They get the opening of the welcome page straight away.
+    (function (c) {
+      c.add("js");
+      try { if (/^(#\/?(welcome)?)?$/.test(location.hash) && !localStorage.getItem("movi.hadSession") && !localStorage.getItem("movi.demo.session")) c.add("hi"); } catch (e) {}
+    })(document.documentElement.classList);
+  </script>
   <a class="skip" href="#view" data-act="skip-main">Skip to content</a>
   <header class="topbar">
     <button class="iconbtn backbtn" id="backbtn" data-act="back" aria-label="Back" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
@@ -61,13 +85,30 @@
   <nav class="tabbar" id="tabbar" aria-label="Tabs"></nav>
 
   <main id="view" class="view" tabindex="-1">
-    <div class="loading" role="status"><div class="reel"></div><p>Loading films…</p></div>
-    <!-- Shown when JavaScript is off (and to anything that reads the page without running it). -->
-    <section class="boot" aria-labelledby="boot-h">
-      <h1 id="boot-h">Rank every movie you've ever seen.</h1>
-      <p class="lead">Movi is a free movie ranking app. Instead of giving films stars, you pick which of two films you liked more, and Movi turns your picks into a 0–10 score for every film and a ranked list that's truly yours.</p>
-      <p class="boot-note">Ranking runs in your browser and needs JavaScript. Turn it on and reload, or read how Movi works below.</p>
-    </section>
+    <div class="loading first" role="status"><div class="reel"></div><p>Loading films…</p></div>
+    <!-- The opening of the welcome page. It is here so that a new visitor sees it at once (the script at the top of the
+         body decides that); js/views/account.js then draws the whole page with these same parts. Also shown when
+         JavaScript is off. -->
+    <div class="welcome boot">
+      <section class="w-hero" aria-labelledby="w-h1">
+        <div class="w-copy">
+          <h1 class="w-h1" id="w-h1">Rank every movie you've ever seen.</h1>
+          <p class="lead">Never pick a number again. Choose which of two films you liked more, and Movi turns your picks into 0–10 scores and a list that's truly yours.</p>
+          <div class="w-ctas">
+            <a class="btn primary lg" href="#join" data-wtab="signup">Create your free account</a>
+            <a class="linkish" href="#join" data-wtab="signin">I already have an account</a>
+          </div>
+        </div>
+        <div class="w-stage" data-pending>
+          <div class="w-pick" aria-hidden="true">
+            <p class="w-q">Which did you like more?</p>
+            <div class="w-pair"><div class="w-film"><span class="w-poster"></span></div><span class="w-vs">or</span><div class="w-film"><span class="w-poster"></span></div></div>
+            <p class="w-said">This is all ranking is. Tap the one you liked more.</p>
+          </div>
+        </div>
+      </section>
+      <p class="boot-note">Movi is a free movie ranking app. Ranking runs in your browser and needs JavaScript. Turn it on and reload, or read how Movi works below.</p>
+    </div>
   </main>
 
   <section id="intro" class="intro" aria-label="About Movi">
@@ -113,7 +154,7 @@
         <div class="faq">
           <details><summary>Is Movi free?</summary><p>Yes. Ranking, lists, friends and recommendations are all free.</p></details>
           <details><summary>Do I need an account?</summary><p>No account is needed to browse films and lists. You need one to rank films, keep your lists and follow friends. Sign up with Google or with an email and password.</p></details>
-          <details><summary>How many films can I rank?</summary><p>As many as you've seen. Movi has more than <!-- films -->434,000<!-- /films --> films: every one we could find on Wikidata, from 1890s shorts to this year's releases.</p></details>
+          <details><summary>How many films can I rank?</summary><p>As many as you've seen. Movi has more than <!-- films -->433,000<!-- /films --> films: every one we could find on Wikidata, from 1890s shorts to this year's releases.</p></details>
           <details><summary>Can I change a ranking later?</summary><p>Yes. Re-rank a film whenever your opinion changes, or remove it. Every other score adjusts to match.</p></details>
           <details><summary>Who can see my rankings?</summary><p>Other signed-in Movi members can see your profile, rankings and notes. There are no private accounts. People who are not signed in can't see any of it, and your To rank list and email address are never shown to anyone.</p></details>
           <details><summary>Can I take my data with me or delete it?</summary><p>Yes. Settings has <i>Export my data</i> (a JSON file of everything you've ranked) and <i>Delete my Movi data</i>, which removes it all.</p></details>
@@ -124,7 +165,7 @@
 
   <footer class="site-foot">
     <nav aria-label="Footer"><a href="lists/">Movie lists</a><a href="about.html">About</a><a href="contact.html">Contact</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></nav>
-    <p><!-- mode:foot -->Film data is from Wikidata and descriptions are from Wikipedia. Posters are from TMDB and Wikimedia, or drawn by Movi.<!-- /mode --></p>
+    <p><!-- mode:foot -->Film data is from Wikidata and descriptions are from Wikipedia. Posters are from TMDB, Wikimedia Commons or drawn by Movi.<!-- /mode --></p>
   </footer>
 
   <div id="sheet" class="sheet" hidden></div>

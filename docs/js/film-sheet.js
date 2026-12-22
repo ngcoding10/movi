@@ -42,6 +42,9 @@ export function recommendFor(limit = 18) {
   return sample(softmax(out.slice(0, limit * 10)), limit);
 }
 
+/** The film page's frame, for a link to a film that is opened before the films are here. */
+export const openWaiting = () => { openLayer("#sheet", waitingHTML()); };
+
 export async function openFilm(id) {
   if (!isFilmId(id)) return;
   const token = (current = { id, det: null, stats: null, others: null });
