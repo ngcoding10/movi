@@ -94,6 +94,20 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
       ok(!v.errors.length, `${width}: no errors`, v.errors.join('\n'));
       await v.ctx.close();
     }
+    // a tap on either button of the first screen before the scripts are there opens that form once it is
+    for (const [button, tab, field] of [['.btn', 'signup', 'display_name'], ['.linkish', 'signin', 'email']]) {
+      const e = await visitor({ live: true });
+      let open;
+      const gate = new Promise((r) => { open = r; });
+      await e.ctx.route('**/js/app.js*', async (r) => { await gate; await r.continue(); });
+      await e.page.goto(BASE, { waitUntil: 'commit' });
+      await e.page.click(`.boot .w-ctas ${button}`);
+      open();
+      await e.page.waitForSelector('#auth-form');
+      const there = await e.page.waitForFunction(([t, f]) => document.querySelector('[data-atab].on').dataset.atab === t && document.activeElement.name === f, [tab, field], { timeout: 5000 }).then(() => true, () => false);
+      ok(there && !e.errors.length, `an early tap on "${tab}" opens that form`, e.errors.join('\n'));
+      await e.ctx.close();
+    }
     let v = await slow('#/search', async (page) => { await page.fill('#q', 'inception'); await page.focus('#q'); });
     await v.page.waitForSelector('#results .card [data-film="12"], #results [data-film="12"]');
     ok(await v.page.evaluate(() => document.activeElement.id === 'q' && document.activeElement.value === 'inception' && document.querySelectorAll('#gchips .chip').length > 15), 'a search typed before the films are there is answered once they are, and the field keeps its focus');
@@ -114,7 +128,8 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
     await v.ctx.close();
     v = await slow('#/film/12', async (page) => { await page.click('#sheet .close'); });
     await v.page.waitForSelector('#view .card .hit');
-    ok(await v.page.evaluate(() => document.querySelector('#sheet').hidden), 'a film closed before it was there stays closed');
+    await v.page.waitForTimeout(600);      // (its closing animation)
+    ok(await v.page.evaluate(() => document.querySelector('#sheet').hidden && location.hash === '#/discover'), 'a film closed before it was there stays closed, and Discover is the address');
     await v.ctx.close();
     for (const hash of ['#/leaderboard', '#/u/somebody']) {
       v = await slow(hash, async (page) => { ok(/Sign in to see this/.test(await page.textContent('#view')), `${hash} answers a visitor without waiting for films`); });

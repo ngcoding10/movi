@@ -698,6 +698,7 @@ body[data-route="welcome"] .topright .btn.primary { background: var(--card-2); b
 /* Static page text (index.html): visible without JavaScript; with it, only on the welcome screen. */
 html:not(.js) .loading, .js:not(.hi) .boot, .hi .loading.first, .js .boot-note, html:not(.js) .boot .w-ctas, html:not(.js) .boot .w-stage { display: none; }
 .boot-note { color: var(--muted); }
+.boot [aria-busy] { opacity: .65; pointer-events: none; }
 .intro, .site-foot { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-4); }
 .js .intro, .js .site-foot { display: none; }
 .js body[data-route="welcome"] .intro, .js body.guest .site-foot { display: block; }

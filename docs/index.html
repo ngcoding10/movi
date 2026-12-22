@@ -73,6 +73,15 @@
     (function (c) {
       c.add("js");
       try { if (/^(#\/?(welcome)?)?$/.test(location.hash) && !localStorage.getItem("movi.hadSession") && !localStorage.getItem("movi.demo.session")) c.add("hi"); } catch (e) {}
+      // Tapping "Create your free account" or "I already have an account" before the form is here: remembered, and
+      // renderWelcome() (js/views/account.js) opens that form as soon as it has drawn it.
+      addEventListener("click", function (e) {
+        var a = e.target.closest && e.target.closest(".boot [data-wtab]");
+        if (!a) return;
+        e.preventDefault();
+        window.moviWantsForm = a.getAttribute("data-wtab");
+        a.setAttribute("aria-busy", "true");
+      });
     })(document.documentElement.classList);
   </script>
   <a class="skip" href="#view" data-act="skip-main">Skip to content</a>

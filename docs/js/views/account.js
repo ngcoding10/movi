@@ -187,17 +187,25 @@ export function fillWelcomeStage() {
 // on the welcome screen it switches the form to "Sign in" and moves focus there.
 document.addEventListener("click", (e) => {
   const a = e.target.closest('a[href="#/welcome"], [data-wtab]');
-  if (!a || !document.querySelector(".welcome")) return;
+  if (!a || !document.querySelector(".welcome:not(.boot)")) return;
   e.preventDefault();
   const tab = a.dataset.wtab || "signin";
   if (authTab !== tab) { authTab = tab; renderWelcome($("#view")); }
+  showAuthForm();
+});
+
+function showAuthForm() {
   const box = $("#join");
   box?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   setTimeout(() => $("#auth-form")?.querySelector("input")?.focus({ preventScroll: true }), 350);
-});
+}
 
 export function renderWelcome(view) {
   const demo = api.mode === "demo";
+  // Tapped on the first screen, before this form was here (see the script at the top of index.html's body).
+  const wanted = window.moviWantsForm;
+  window.moviWantsForm = null;
+  if (wanted) { authTab = wanted === "signin" ? "signin" : "signup"; requestAnimationFrame(showAuthForm); }
   view.innerHTML = `
     <div class="welcome">
       <section class="w-hero" aria-labelledby="w-h1">

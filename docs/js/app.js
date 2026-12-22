@@ -365,8 +365,9 @@ function closeFilmView() {
 // before it has arrived: complete where it needs no films, otherwise with plain cards in their place.
 let early = null;      // {name, raw}: the screen drawn that way, and the address it was drawn for
 async function drawEarly() {
-  const { name: asked, args, params, raw } = parse();
+  const { name: asked, args: given, params, raw } = parse();
   let name = asked === "film" ? "discover" : asked;
+  const args = asked === "film" ? [] : given;      // (a film's number is no part of the Discover behind it)
   if (!ROUTES[name] || name === "join" || ROUTES[name].auth || (name === "u" && !args[0])) name = "welcome";
   closeFilm();
   if (name === "u") rememberReturn(location.hash);

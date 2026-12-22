@@ -20,6 +20,13 @@ const fs = require('fs'), path = require('path');
 const SH = path.join(__dirname, 'screenshots', 'live');
 const BASE = process.env.MOVI_URL || 'http://localhost:8765/';
 fs.mkdirSync(SH, { recursive: true });
+// The SDK files name each other by version, so a folder with another version loads Firebase twice ("Component auth has
+// not been registered yet") and every step fails.
+if (process.env.MOVI_SDK_DIR) {
+  const want = /FIREBASE_SDK_VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(__dirname, '../docs/js/core.js'), 'utf8'))[1];
+  const have = JSON.parse(fs.readFileSync(path.join(process.env.MOVI_SDK_DIR, 'package.json'), 'utf8')).version;
+  if (want !== have) { console.error(`MOVI_SDK_DIR holds firebase ${have}, but Movi loads ${want}: npm install firebase@${want}`); process.exit(2); }
+}
 const T = Date.now().toString(36);
 const errors = [];
 const log = (...a) => console.log(...a);
@@ -86,7 +93,7 @@ const beenList = async (page) => {
   // ───────── Alice: email sign-up ─────────
   await step('live mode: no demo note, Google button shown', A, async () => {
     await A.goto(EMU);
-    await A.waitForSelector('.welcome', { timeout: 30000 });
+    await A.waitForSelector('.welcome:not(.boot)', { timeout: 30000 });
     expect(!(await A.$('.demo-note')), 'still in demo mode');
     expect(await A.$('[data-act="google"]'), 'no Google button');
     expect(await A.evaluate(() => typeof window.__emuSignIn === 'function'), 'no emulator sign-in hook');
@@ -96,7 +103,7 @@ const beenList = async (page) => {
     await A.waitForSelector('.empty h2');
     expect((await A.textContent('.empty h2')).includes('Sign in'), 'leaderboard open to guests');
     await go(A, '#/welcome');
-    await A.waitForSelector('.welcome');
+    await A.waitForSelector('.welcome:not(.boot)');
   });
   await step('alice signs up with email, username with a dot', A, async () => {
     await A.fill('[name=display_name]', 'Alice Live');
@@ -217,7 +224,7 @@ const beenList = async (page) => {
     await B.waitForSelector('.empty h2', { timeout: 30000 });
     expect((await B.textContent('.empty h2')).includes('Sign in to see this on Movi'), 'guest screen: ' + await B.textContent('.empty h2'));
     await B.click('.empty a.btn');
-    await B.waitForSelector('.welcome');
+    await B.waitForSelector('.welcome:not(.boot)');
   });
   await step('sign-up form says taken / available before any account exists; a taken name creates no sign-in', B, async () => {
     await B.fill('[name=display_name]', 'Bob Tester');
@@ -308,7 +315,7 @@ const beenList = async (page) => {
   });
   await step('cara joins; "Top rated on Movi" shows a film two members ranked, after the hourly stats run', C, async () => {
     await C.goto(EMU);
-    await C.waitForSelector('.welcome', { timeout: 30000 });
+    await C.waitForSelector('.welcome:not(.boot)', { timeout: 30000 });
     await C.evaluate(([email]) => window.__emuSignIn(email, 'Cara Tester'), [mailC]);
     await C.reload();
     await C.waitForSelector('#join-form', { timeout: 20000 });
@@ -415,7 +422,7 @@ const beenList = async (page) => {
     await A.click('#pw-form .btn');
     await until(async () => (await A.textContent('#toast')).includes('Password updated'), 'password update');
     await A.click('[data-act="sign-out"]');
-    await A.waitForSelector('.welcome');
+    await A.waitForSelector('.welcome:not(.boot)');
     await A.click('[data-atab="signin"]');
     await A.fill('#auth-form [name=email]', mailA);
     await A.fill('#auth-form [name=password]', 'secret123');
@@ -458,7 +465,7 @@ const beenList = async (page) => {
     await A.waitForSelector('.empty h2');
     // "Sign out" on the join screen signs out; signing in again still only offers to join
     await C.click('#join-no');
-    await C.waitForSelector('.welcome');
+    await C.waitForSelector('.welcome:not(.boot)');
     expect((await apiCall(C, 'return api.uid')) === null, 'join screen "Sign out" did not sign out');
     await C.evaluate(([email]) => window.__emuSignIn(email, 'Cara Tester'), [mailC]);
     await C.reload();
@@ -472,7 +479,7 @@ const beenList = async (page) => {
     expect((await B.textContent('[data-act="delete-account"]')).includes('Delete my Movi data'), 'button wording');
     await B.click('[data-act="delete-account"]');
     await B.click('#dlg-ok');
-    await B.waitForSelector('.welcome', { timeout: 30000 });
+    await B.waitForSelector('.welcome:not(.boot)', { timeout: 30000 });
     await go(A, `#/u/${ub}`);
     await A.waitForSelector('.empty h2');
     expect((await A.textContent('.empty h2')).includes('No one by that name'), 'bob\'s profile still there');
