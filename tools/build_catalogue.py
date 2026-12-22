@@ -134,6 +134,26 @@ def key(title):
     return re.sub(r"[^a-z0-9]", "", title.lower().replace("&", "and")) or fold(title).replace(" ", "")
 
 
+# Some items are filed under a kind of film, but their own description or title says that they are something else.
+_WORDS = r"^(?:an? |the )?(?:(?!of\b|on\b|from\b|based\b|about\b|to\b|by\b|with\b|for\b)[\w'’./-]+,? ){0,5}"
+EPISODE = re.compile(r"\bepisodes?\b|\bpilot of\b", re.I)
+OTHER_THING = re.compile(_WORDS + r"(?:songs?|single|album|manga|video ?game|novel|music video|trailer|franchise|web series|"
+                         r"(?:television|tv|anime|animated|drama|comedy|documentary)[ -]?series|sitcom|telenovela|film (?:series|franchise|trilogy))\b", re.I)
+SAYS_FILM = re.compile(r"\b(?:film|movie|short|featurette|cartoon)s?\b(?! (?:series|franchise|trilogy|character|trailer))", re.I)
+ABOUT_FILM = re.compile(r"^(?:soundtracks? (?:to|of|for|from)|production details)\b|\bMemory of the World inscription\b", re.I)
+OTHER_TITLE = re.compile(r"^list of .*\bfilms\b|\bin popular culture$|\((?:franchise|novel|film series|soundtrack|video game|manga)\)$|\btrailer\]$|official trailer$", re.I)
+
+
+def is_something_else(f, kinds):
+    if ABOUT_FILM.search(f["desc"]) or OTHER_TITLE.search(f["title"]):
+        return True
+    episode = EPISODE.search(f["desc"])
+    if SAYS_FILM.search(f["desc"]) or not (episode or OTHER_THING.search(f["desc"])):
+        return False
+    # One item can stand for a book and its film, or an album and its concert film: a director speaks for the film.
+    return not (f.get("P57") and kinds & ({"Q11424", "Q24862", "Q202866"} if episode else {"Q11424", "Q24862", "Q202866", "Q506240"}))
+
+
 def is_film(f, labels):
     kinds = set(f.get("P31", []))
     genres = [labels.get(g, "") for g in f.get("P136", [])]
@@ -144,6 +164,8 @@ def is_film(f, labels):
     if kinds and kinds <= NOT_FILMS | TV_SPECIAL and not f["article"]:
         return False
     if not f["article"] and any(NEWSREEL.search(g) for g in genres):
+        return False
+    if is_something_else(f, kinds):
         return False
     return True
 
