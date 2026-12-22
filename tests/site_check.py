@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Checks the published pages without a browser: links, sitemaps, canonical addresses, titles, structured data, the
+film files, and that switching ads on and off with tools/go_live.py leaves the site as it was.
+
+    python3 tests/site_check.py
+"""
+import filecmp
+import html
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urljoin, urlparse
+
+ROOT = Path(__file__).resolve().parent.parent
+DOCS = ROOT / "docs"
+sys.path.insert(0, str(ROOT / "tools"))
+import site_mode  # noqa: E402
+from set_site_url import SITE_URL  # noqa: E402
+
+failed = 0
+
+
+def ok(cond, name, more=""):
+    global failed
+    failed += not cond
+    print("ok  " if cond else "FAIL", name, "" if cond else more)
+
+
+class Page(HTMLParser):
+    def __init__(self, text):
+        super().__init__()
+        self.links, self.ids, self.meta, self.canonical, self.title, self.h1, self.imgs, self.ld = [], set(), {}, "", "", 0, [], []
+        self._in = None
+        self.feed(text)
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if a.get("id"):
+            if a["id"] in self.ids:
+                self.links.append(("duplicate id", a["id"]))
+            self.ids.add(a["id"])
+        if tag == "link" and a.get("rel") == "canonical":
+            self.canonical = a["href"]
+        elif tag in ("a", "link") and a.get("href"):
+            self.links.append((tag, a["href"]))
+        if tag in ("img", "script") and a.get("src"):
+            self.links.append((tag, a["src"]))
+        if tag == "img":
+            self.imgs.append(a)
+        if tag == "meta":
+            self.meta[a.get("name") or a.get("property")] = a.get("content")
+        self.h1 += tag == "h1"
+        self._in = "title" if tag == "title" else "ld" if tag == "script" and a.get("type") == "application/ld+json" else None
+
+    def handle_data(self, data):
+        if self._in == "title":
+            self.title += data
+        elif self._in == "ld":
+            self.ld.append(data)
+
+    def handle_endtag(self, tag):
+        self._in = None
+
+
+def main():
+    files = sorted([*DOCS.glob("*.html"), *(DOCS / "lists").glob("*.html")])
+    pages = {p: Page(p.read_text(encoding="utf-8")) for p in files}
+    url_of = lambda p: SITE_URL + ("" if p == DOCS / "index.html" else "lists/" if p == DOCS / "lists" / "index.html" else p.relative_to(DOCS).as_posix())
+
+    # links
+    bad = []
+    for p, page in pages.items():
+        base = "https://site/movi/" + p.relative_to(DOCS).as_posix()
+        for tag, href in page.links:
+            if tag == "duplicate id":
+                bad.append(f"{p.name}: id {href} twice")
+                continue
+            u = urlparse(urljoin(base, href))
+            if u.netloc != "site":
+                if u.scheme not in ("https", "mailto"):
+                    bad.append(f"{p.name}: {href}")
+                continue
+            f = DOCS / unquote(u.path).removeprefix("/movi/")
+            if f.is_dir():
+                f = f / "index.html"
+            if not f.is_file():
+                bad.append(f"{p.name}: {href}")
+    ok(not bad, f"every link and file on {len(pages)} pages exists", "\n".join(bad[:20]))
+    films = json.loads((DOCS / "data" / "index.json").read_text(encoding="utf-8"))
+    linked = {int(x) for p in pages for x in re.findall(r"#/film/(\d+)", p.read_text(encoding="utf-8"))}
+    ok(linked and max(linked) < films["total"], f"the {len(linked)} films linked to exist")
+
+    # what search engines read
+    index = {p: g for p, g in pages.items() if g.meta.get("robots") != "noindex"}
+    ok([p.name for p in pages if p not in index] == ["404.html"], "only the error page is kept out of search engines")
+    ok(all(g.canonical == url_of(p) for p, g in index.items()), "canonical addresses", str([(p.name, g.canonical) for p, g in index.items() if g.canonical != url_of(p)][:5]))
+    ok(all(g.meta.get("og:url") == g.canonical for g in index.values()), "og:url is the same address")
+    for what, get in (("title", lambda g: g.title), ("description", lambda g: g.meta.get("description") or "")):
+        seen = {}
+        for p, g in index.items():
+            seen.setdefault(get(g), []).append(p.name)
+        ok("" not in seen and all(len(v) == 1 for v in seen.values()), f"every page has its own {what}", str([v for k, v in seen.items() if len(v) > 1 or not k][:5]))
+    ok(all(g.h1 == 1 for g in pages.values()), "one main heading a page", str([p.name for p, g in pages.items() if g.h1 != 1]))
+    ok(all("alt" in i for g in pages.values() for i in g.imgs), "every picture has an alt text")
+    robots = (DOCS / "robots.txt").read_text()
+    maps = re.findall(r"^Sitemap: (\S+)$", robots, re.M)
+    urls = []
+    for m in maps:
+        urls += re.findall(r"<loc>([^<]+)</loc>", (DOCS / m.removeprefix(SITE_URL)).read_text(encoding="utf-8"))
+    ok(sorted(urls) == sorted(url_of(p) for p in index), "the sitemaps list exactly the pages meant for search engines", str(set(urls) ^ {url_of(p) for p in index}))
+    ld = [json.loads(x) for g in pages.values() for x in g.ld]
+    ok(len(ld) >= len(list((DOCS / "lists").glob("*.html"))), f"structured data reads as JSON ({len(ld)} pages)")
+    text = {p: re.sub(r"<[^>]+>", " ", re.sub(r"<(script|style).*?</\1>", "", p.read_text(encoding="utf-8"), flags=re.S)) for p in (DOCS / "lists").glob("*.html")}
+    thin = [p.name for p, t in text.items() if p.name != "index.html" and len(html.unescape(t).split()) < 300]
+    ok(not thin, "no list page has fewer than 300 words", str(thin))
+
+    # the film files
+    ids = (ROOT / "tools" / "film_ids.txt").read_text().split()
+    known = [i for i in ids if i != "-"]
+    ok(len(ids) == films["total"], "one Wikidata item, or a dash, for every film id")
+    ok(len(set(known)) == len(known), "no Wikidata item has two ids")
+    n_core, more, shard = len(films["films"]), films["more"], films["shard"]
+    n = sum(len(json.loads(p.read_text(encoding="utf-8"))) for p in (DOCS / "data" / "more").glob("*.json"))
+    ok(n == films["total"] - n_core, "the files of lesser-known films hold every one of them")
+    n = sum(len(json.loads(p.read_text(encoding="utf-8"))) for p in (DOCS / "data" / "details").glob("*.json"))
+    ok(n == n_core, "the detail files hold every film of the core")
+    ok(all(f[0].strip() and 0 <= f[1] < 2040 and all(0 <= g < len(films["genres"]) for g in f[2]) for f in films["films"]), "every core film has a title, a sensible year and known genres")
+
+    # one setting for ads
+    ok(not site_mode.problems(), "the pages match the ads setting in config.js", "\n".join(site_mode.problems()))
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / "movi"
+        skip = shutil.ignore_patterns("more", "find", "film_ids.txt", "__pycache__")
+        shutil.copytree(DOCS, copy / "docs", ignore=skip)
+        shutil.copytree(ROOT / "tools", copy / "tools", ignore=skip)
+        go = lambda *a: subprocess.run([sys.executable, str(copy / "tools" / "go_live.py"), *a], capture_output=True, text=True)
+        start = site_mode.ads_client()
+        if not start:
+            r = go("--adsense", "ca-pub-1234567890123456", "--slot", "default=1234567890")
+            ok(r.returncode == 0, "go_live.py switches ads on", r.stdout + r.stderr)
+            left = [p.relative_to(copy).as_posix() for p in (copy / "docs").rglob("*.html") if re.search(r"tmdb|wikipedia/en/", p.read_text(encoding="utf-8"), re.I)]
+            ok(not left and not (copy / "docs/data/posters").exists() and (copy / "docs/ads.txt").exists(), "with ads on, no page mentions TMDB and its files are gone", str(left[:5]))
+            dates = lambda root: (root / "docs/lists/sitemap.xml").read_text()
+            ok(dates(copy) == dates(ROOT), "changing pictures doesn't make the list pages look newly written")
+            r = go("--adsense", "off")
+            (copy / "docs/config.js").write_text((copy / "docs/config.js").read_text().replace('slots: { "default": "1234567890" }', "slots: {}"))
+            cmp = lambda d: d.left_only + d.right_only + d.diff_files + [x for s in d.subdirs.values() for x in cmp(s)]
+            diff = [x for x in cmp(filecmp.dircmp(DOCS, copy / "docs")) if x not in ("more", "find")]
+            ok(r.returncode == 0 and not diff, "and off again: the site is exactly as before", str(diff[:10]) + r.stderr)
+        code = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcd"
+        for given in (code, f'<meta name="google-site-verification" content="{code}" />'):
+            go("--google-verify", given)
+            ok((copy / "docs/index.html").read_text(encoding="utf-8").count(f'<meta name="google-site-verification" content="{code}">') == 1, "the Search Console code goes on the home page once")
+        ok(go("--google-verify", '"><script>').returncode != 0, "something that is no such code is refused")
+        go("--domain", "movi.example")
+        left = [p.relative_to(copy).as_posix() for p in (copy / "docs").rglob("*") if p.suffix in (".html", ".xml", ".txt") and SITE_URL in p.read_text(encoding="utf-8")]
+        ok(not left and (copy / "docs/CNAME").read_text() == "movi.example\n", "go_live.py moves the site to its own domain", str(left[:5]))
+
+    print(f"{failed} FAILED" if failed else "all passed")
+    return bool(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

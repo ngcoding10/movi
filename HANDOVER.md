@@ -60,7 +60,7 @@ Supabase is reached through supabase-js 2.45.4 from jsDelivr (`+esm`).
 | Leaderboard / Discover | `topFilms` (RPC `top_films`, `views/discover.js`), `listProfiles` ordered by `ranked_count` (`views/social.js`) | aggregate, profiles |
 | Watch together | `getWatchlist`, `rankingsOfUsers` (`views/social.js`) | watchlists and rankings of the chosen friends |
 
-Images come straight from `image.tmdb.org` (no key). The film database is static JSON on the same site.
+Images come straight from `image.tmdb.org` (no key) and `upload.wikimedia.org`; with ads on, only from Wikimedia Commons (`tools/site_mode.py`). Opening a film without a stored description asks `en.wikipedia.org` for one. The film database is static JSON on the same site.
 
 ---
 
@@ -170,10 +170,9 @@ The film database is fetched with `cache: "force-cache"` and versioned URLs (`do
 
 ## 8. Static film database (no backend)
 
-- `docs/data/index.json`: 36,115 films. **A film's id is its array index, so never re-sort the file or delete from it.** Posters for the top 3,000 are inline.
-- `docs/data/posters.json`: the rest of the posters, loaded in the background.
-- `docs/data/details/N.json`: 73 shards with descriptions and genres.
-- Built offline by `tools/build_movie_db.py` (Wikipedia dataset) and `tools/fetch_tmdb_posters.py` (needs `TMDB_API_KEY` in the environment; never committed).
+- About 435,000 films. **A film's id is its position in the catalogue: never re-sort, never delete, only add at the end.** Since December 2026 ids go beyond `docs/data/index.json` (the 43,000 best-known films): the rest are in `docs/data/more/N.json`, found by id, and `docs/data/find/N.json`, found by title.
+- `docs/data/details/N.json`: descriptions, cast, directors, countries, running times of the core films. `docs/data/art.json`: free pictures. `docs/data/posters/N.json`: TMDB posters, there only while the site has no ads.
+- Built offline by `tools/build_catalogue.py` from Wikidata; the README has the commands. `tools/fetch_tmdb_posters.py` needs `TMDB_API_KEY` in the environment (never committed).
 
 ---
 
@@ -220,7 +219,7 @@ It needs Docker. Migrations in `supabase/migrations` apply automatically.
 ### What would break if every collection were renamed with an app prefix (`movi_`)?
 - **Nothing outside Movi.** Movi is on Supabase today, so the Firebase version is new code anyway, and prefixing costs nothing.
 - **Inside Movi, only `docs/js/api/` names collections.** The UI calls `api.*` only. Write `js/api/firebase.js` against the same contract with `movi_*` names; no view needs to change.
-- **One thing to keep:** `film_id` stays the integer index into `docs/data/index.json`. Store it as a number (or a string of that number); don't re-key films.
+- **One thing to keep:** `film_id` stays the film's integer position in the catalogue. Store it as a number (or a string of that number); don't re-key films.
 
 ### Can Movi use one shared account record (uid, username, display name, photo)?
 **Yes.**

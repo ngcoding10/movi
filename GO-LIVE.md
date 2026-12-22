@@ -1,19 +1,18 @@
-# Going live: Movi on its own domain, with Google AdSense
+# Going live: Movi on its own domain, in Google Search, with Google AdSense
 
-The code is ready, but **read section 0 first**. Ads are off and nothing loads until a publisher ID is set. These are the steps that only
-the owner can do (buying the domain, the Google account), each followed by the one command that finishes it.
+The code is ready. Ads are off and nothing loads until a publisher ID is set. These are the steps that only
+the owner can do (buying the domain, the Google accounts), each followed by the one command that finishes it.
 
-## 0. Before you turn ads on: the film posters
-**Do not switch ads on until this is settled.** Movi's posters and some descriptions come from the TMDB API. TMDB's
-[API terms](https://www.themoviedb.org/api-terms-of-use) count earning money from a site that uses it, **advertising
-included**, as commercial use, which needs a separate written agreement with TMDB. Ways forward:
-- ask TMDB for a commercial agreement (and add ads only once it is signed), or
-- run Movi without ads, or
-- drop the TMDB posters and descriptions.
+## 0. The film posters and ads (settled)
+TMDB's [API terms](https://www.themoviedb.org/api-terms-of-use) count advertising as commercial use, which needs a written
+agreement with TMDB. Movi no longer needs one: titles, genres and descriptions come from Wikidata and Wikipedia, and
+**setting the AdSense ID switches the posters over by itself.** From then on the site loads nothing from TMDB, doesn't
+link to it or credit it, and doesn't use Wikipedia's "fair use" posters either. Films show a free picture from Wikimedia
+Commons where there is one (with its author and licence), and otherwise a poster drawn by Movi. To see how that looks
+before deciding, run the command in step 2 of "AdSense" on your own computer, open the site, and undo it with
+`python3 tools/go_live.py --adsense off`.
 
-About 2,900 other posters are loaded straight from English Wikipedia (`upload.wikimedia.org/wikipedia/en/…`). Those files
-are mostly there under "fair use" for the Wikipedia article itself, so they are not licensed for Movi either, and
-Wikimedia turns some of the requests away. Re-running `tools/fetch_tmdb_posters.py` with a key may replace some of them.
+So the choice is yours to make: official posters and no ads, or ads and Movi's own posters.
 
 ## 1. Domain (planned name: `movi`)
 1. Buy the domain from any registrar (e.g. Cloudflare, Porkbun, Namecheap).
@@ -36,18 +35,31 @@ Wikimedia turns some of the requests away. Re-running `tools/fetch_tmdb_posters.
 6. **Rankings kept only in the browser (demo mode, not signed in) do not move with the domain.** Signed-in rankings are
    in the cloud and are fine.
 
-## 2. AdSense
+## 2. Google Search Console
+Movi can be found by Google as it is; this only makes it faster and shows you how it does.
+1. Open <https://search.google.com/search-console>, choose **URL prefix** and enter the site's address, `/` at the end included
+   (`https://ngcoding10.github.io/movi/` today, or the new domain).
+2. Under **HTML tag**, copy the tag, run `python3 tools/go_live.py --google-verify '<the tag>'`, push, wait for the page to be
+   published, and press Verify. (With your own domain, the DNS method under **Domain** works too and needs no tag.)
+3. Under **Sitemaps**, add `sitemap.xml` and `lists/sitemap.xml`.
+4. Under **URL inspection**, paste the home page and the lists page and press **Request indexing**.
+What Google can list: the home page, the text pages and the movie lists. Films, profiles and rankings inside the app are not
+pages of their own, on purpose: 435,000 pages with hardly anything on them would harm the site in search.
+
+## 3. AdSense
 1. Sign up at <https://adsense.google.com> with your Google account (name, address, payment and tax details).
    Apply with the site's **own domain**. On `ngcoding10.github.io` every project shares one address, so AdSense would review
    them all as one site, and `ads.txt` and `robots.txt` are only read at the root of that address, not in this folder.
    The account holder must be 18 or older (otherwise a parent or guardian signs up).
 2. Run `python3 tools/go_live.py --adsense ca-pub-XXXXXXXXXXXXXXXX` (the ID from AdSense → Account → Settings) and push.
-   It writes `docs/ads.txt`, puts the ID in the ads loader and adds the verification tag AdSense looks for on the home page.
+   It sets the ID in `docs/config.js`, writes `docs/ads.txt`, adds the verification tag AdSense looks for on the home page, and
+   takes everything from TMDB off the site (section 0). `python3 tools/site_mode.py --check` says whether every page follows.
 3. In AdSense → Sites, add the domain and request review. Approval usually takes from a few days to a few weeks.
 4. In AdSense → Privacy & messaging, create the **European regulations** consent message (Google's own, free). The
    privacy page already says one is shown to visitors from the EEA, the UK and Switzerland.
    Create the **US state regulations** message there too: it gives visitors the opt-out link those laws ask for.
 5. After approval, either switch on **Auto ads** for the site (no more steps), or make Display ad units under
-   Ads → By ad unit and put them in the ad spaces this site already has:
-   `python3 tools/go_live.py --slot default=1234567890` (one unit for every space), or one per space by name: the spaces on the home page and the list pages all use `default`.
-   A space with no unit stays hidden, so there are never empty boxes.
+   Ads → By ad unit and put them in the ad spaces the list pages already have:
+   `python3 tools/go_live.py --slot default=1234567890`. A space with no unit stays hidden, so there are never empty boxes.
+   Ads appear on the movie lists only. The app itself, the sign-in screen and the error page never load ad code: AdSense
+   doesn't allow ads on screens without content of their own.

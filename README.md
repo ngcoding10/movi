@@ -2,7 +2,7 @@
 
 Beli for movies. Rank every film you've seen by picking which one you liked more. Follow friends, see what they're watching, and find what to watch next.
 
-The app lives in [`docs/`](docs/). It's plain HTML, CSS and JavaScript modules with no build step, plus a database of **36,115 films**. It runs in two modes:
+The app lives in [`docs/`](docs/). It's plain HTML, CSS and JavaScript modules with no build step, plus a database of **about 435,000 films**: every one we could find on Wikidata. It runs in two modes:
 
 - **Demo mode** (the default). Everything is saved in your browser, alongside a small made-up community of sample members so the social features have something to show. No server needed.
 - **Live mode.** Real accounts and real friends, backed by Google Firebase. You turn it on by pasting two public values into `docs/config.js`; see [Backend](#backend).
@@ -41,7 +41,7 @@ The app lives in [`docs/`](docs/). It's plain HTML, CSS and JavaScript modules w
 **Discover**
 - **Quick picks:** popular films with "Seen it / Save / Skip" buttons, the fastest way to build your list.
 - **Recommended for you, Trending with friends, Top rated on Movi, Because you loved…**, and rows by genre.
-- **Search** 36k films by title or year with genre and decade filters, and search people.
+- **Search** every film by title, original title or year, with genre and decade filters, and search people. The 43,000 best-known films answer at once and forgive typos; matches from the rest follow a moment later.
 
 **Account**
 - Sign up with email or **Continue with Google** (live mode), password reset by email (live mode), and onboarding: rank 3 films (or paste a list), then follow people.
@@ -87,19 +87,22 @@ How live mode behaves:
 
 In the repo, go to **Settings → Pages**. Under Source, pick **Deploy from a branch**, then choose the branch and the **/docs** folder. The site appears at `https://<user>.github.io/<repo>/`. On phones you can add it to the home screen and it opens full-screen like an app, with a back arrow on sub-pages.
 
-Speed: the first screen needs about 0.5 MB of film data (compressed); posters for less popular films arrive in the background, and repeat visits reuse the browser's copy until the data changes. Link previews (Open Graph), app icons, `robots.txt`, `sitemap.xml` and a `404.html` that redirects into the app are included.
+Speed: the first visit downloads about 0.9 MB in all (most of it film data, compressed), and repeat visits reuse the browser's copy until the data changes. Everything about lesser-known films comes in small files when it is needed. Link previews (Open Graph), app icons, `robots.txt`, `sitemap.xml` and a `404.html` that redirects into the app are included.
 
 ## How the code is organized
 
 ```
 docs/
   index.html, styles.css
-  config.js           the public Firebase settings (null = demo mode)
-  data/               film database (index.json + 73 detail files, loaded on demand)
+  config.js           the public settings: Firebase (null = demo mode) and AdSense
+  data/               film database (see below)
+  title-poster.css    the look of the posters Movi draws
   js/app.js           router, header and tab bar, button handling
   js/state.js         the signed-in user's data and the actions that change it
   js/model.js         scoring, taste match, rec score, streaks, goals, badges
-  js/films.js         film database loading and search
+  js/films.js         film database loading, instant search, pictures
+  js/tail.js          search in the lesser-known films
+  js/title-poster.js  draws a poster for a film without artwork
   js/rank-flow.js     the ranking flow, "rank all" queue and quick-add search
   js/matcher.js       turns typed movie lists into films (local matching + AI in live mode)
   js/variety.js       keeps suggestion rows fresh between visits
@@ -110,7 +113,7 @@ docs/
   js/api/demo.js      demo data layer (browser storage + sample community)
   js/api/firebase.js  live data layer (same functions, backed by Firebase)
 tests/                browser tests (demo mode, and live mode against the Firebase emulators)
-tools/                film database build script
+tools/                builds the film database and the list pages; go_live.py for domain, ads and Search Console
 ```
 
 The views only ever talk to `js/api/`; nothing else knows which backend is in use. Rules, indexes and Cloud Functions are in the [backend repo](https://github.com/ngcoding10/backend-combination).
@@ -122,6 +125,8 @@ cd docs && python3 -m http.server 8765        # in one terminal
 cd tests && npm install
 npm run e2e:demo                              # full demo-mode walkthrough in a browser
 npm run e2e:torank                            # To rank: paste a list, review, add a series, rank the queue
+npm run e2e:catalogue                         # the big catalogue: search, saved films, pictures with and without ads, hostile data, missing files
+npm run site                                  # links, sitemaps, structured data, film files, ads on and off again (no browser)
 npm run e2e:live                              # two people using live mode against the Firebase emulators
 ```
 
@@ -129,24 +134,20 @@ npm run e2e:live                              # two people using live mode again
 
 ## The film database
 
-`docs/data/index.json` holds every film's title, year, genres, poster and popularity rank. Plots, cast and Wikipedia links are split into small files under `docs/data/details/`, loaded only when a film page opens. To rebuild it:
+About 435,000 films. A film's id is its position in the catalogue, and rankings are saved by that id, so **ids never change and films are only ever added at the end**. `tools/film_ids.txt` keeps the Wikidata item of every id. The first 43,000 (the "core") are in `docs/data/index.json`, which the site downloads at the start; the others are in small files that are fetched when a search, a list or a link needs them. [`tools/build_catalogue.py`](tools/build_catalogue.py) explains every file.
+
+To add the films that Wikidata has gained since the last time (once or twice a year is plenty):
 
 ```bash
-curl -o /tmp/movies.json https://raw.githubusercontent.com/prust/wikipedia-movie-data/master/movies.json
-python3 tools/build_movie_db.py /tmp/movies.json docs/data
+python3 tools/fetch_wikidata_films.py /tmp/wd      # about an hour, can be stopped and continued
+python3 tools/fetch_commons_credits.py /tmp/wd     # authors and licences of the pictures; slow, can be continued
+python3 tools/build_catalogue.py /tmp/wd
+python3 tools/site_mode.py                         # the pages, the poster files and the lists
+python3 tests/site_check.py
 ```
 
-TMDB fills the gaps: posters for 95% of films, genres where Wikipedia had none (TMDB's genres are listed first, with Wikipedia's finer ones like Superhero and Noir added), and descriptions for films whose Wikipedia summary was missing or very short. To refresh it, get a free API key at themoviedb.org (Settings → API), then:
+Where it comes from:
 
-```bash
-TMDB_API_KEY=your_key python3 tools/fetch_tmdb_posters.py   # fills tools/tmdb_data.json (resumable)
-python3 tools/build_movie_db.py /tmp/movies.json docs/data   # also writes docs/js/data-version.js
-```
-
-Coverage today: 36,115 films, 34,417 with posters, 35,887 with genres, and 35,515 with a description.
-
-The key is only used by this script; it never goes into the website. This product uses the TMDB API but is not endorsed or certified by TMDB.
-
-`tools/canon.txt` is a hand-picked list of well-known films that the build script puts near the top of Discover and search. Film data comes from Wikipedia under CC BY-SA, via [wikipedia-movie-data](https://github.com/prust/wikipedia-movie-data). It mostly covers American films up to 2023.
-
-Each film's ID is its position in the database, and rankings are saved by that ID. If you rebuild the database after people have ranked films, check that existing films keep their positions.
+- **[Wikidata](https://www.wikidata.org/)** (CC0): which films exist, titles, years, directors, countries, running times, and genres and cast where the older data had none. Left out: adverts, music videos, newsreels, adult films, and entries that are nothing but a title.
+- **Wikipedia** (CC BY-SA 4.0): the first 39,259 films came from the [wikipedia-movie-data](https://github.com/prust/wikipedia-movie-data) collection, with descriptions, cast and genres. For other films the page asks Wikipedia for the opening lines of the article when it is opened.
+- **Pictures**: freely licensed files from Wikimedia Commons, each with its author and licence, and posters Movi draws itself. While the site has no ads, it also shows posters from TMDB (`tools/posters.json`, kept up with `tools/fetch_tmdb_posters.py`). TMDB allows that only for a non-commercial site, so an AdSense ID in `docs/config.js` switches all of it off; see [`tools/site_mode.py`](tools/site_mode.py). This product uses the TMDB API but is not endorsed or certified by TMDB.
