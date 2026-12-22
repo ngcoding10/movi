@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- Narrow on purpose: blocks plugins, <base> tag hijacking and forms posting to other sites, without
+       limiting scripts or images (sign-in, posters and AdSense keep working). -->
+  <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Privacy policy · Movi</title>
   <meta name="description" content="What Movi collects, how it's used, and your choices.">

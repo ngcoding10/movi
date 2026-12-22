@@ -139,6 +139,7 @@ HEAD = """<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{title}</title>
   <meta name="description" content="{desc}">
@@ -150,6 +151,7 @@ HEAD = """<!doctype html>
   <link rel="stylesheet" href="../fonts/fonts.css">
   <link rel="stylesheet" href="lists.css">
   <script src="../analytics.js" defer></script>
+  <script src="lists.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -161,7 +163,7 @@ HEAD = """<!doctype html>
 
 FOOT = """  <footer class="lf">
     <nav aria-label="Footer"><a href="../">Movi</a><a href="./">Movie lists</a><a href="../about.html">About</a><a href="../contact.html">Contact</a><a href="../privacy.html">Privacy</a><a href="../terms.html">Terms</a></nav>
-    <p>Film descriptions are from Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license noopener">CC BY-SA 4.0</a>). Posters are from TMDB. Movi is not endorsed or certified by TMDB.</p>
+    <p>Film descriptions are from Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license noopener">CC BY-SA 4.0</a>). Posters are from TMDB and Wikimedia. Movi is not endorsed or certified by TMDB.</p>
   </footer>
 </body>
 </html>
@@ -193,7 +195,7 @@ def film_item(f, n, base, shard, stats, eager):
           <p class="g">{e(' · '.join(f['genres'][:4]))}</p>
           {score}
           <p class="plot">{e(short_plot(plot)) if plot else ''}{wiki}</p>
-          <a class="rank" href="../#/film/{f['id']}" aria-label="Rank {e(f['title'])} on Movi">Rank it on Movi <span aria-hidden="true">→</span></a>
+          <a class="rank" href="../#/film/{f['id']}" aria-label="Rank it on Movi: {e(f['title'])}">Rank it on Movi <span aria-hidden="true">→</span></a>
         </div>
       </li>
 """

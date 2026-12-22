@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- Narrow on purpose: blocks plugins, <base> tag hijacking and forms posting to other sites, without
+       limiting scripts or images (sign-in, posters and AdSense keep working). -->
+  <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#161616">
   <meta name="description" content="Rank every movie you've seen by picking which one you liked more. Movi builds your 0–10 scores, shows what friends think, and finds what to watch next.">
@@ -120,7 +123,7 @@
 
   <footer class="site-foot">
     <nav aria-label="Footer"><a href="lists/">Movie lists</a><a href="about.html">About</a><a href="contact.html">Contact</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></nav>
-    <p>Film descriptions are from Wikipedia. Posters are from TMDB.</p>
+    <p>Film descriptions are from Wikipedia. Posters are from TMDB and Wikimedia.</p>
   </footer>
 
   <div id="sheet" class="sheet" hidden></div>
