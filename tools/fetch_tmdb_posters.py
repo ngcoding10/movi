@@ -1,27 +1,26 @@
 #!/usr/bin/env python3
-"""Look up TMDB data for every film in docs/data/index.json.
+"""Look up TMDB posters for the best-known films that have none yet. Only for a site without ads (see site_mode.py).
 
-Usage: TMDB_API_KEY=... python3 tools/fetch_tmdb_posters.py
-Writes tools/tmdb_data.json: {"Title|Year": {"p": posterPath, "g": [tmdbGenreIds], "o": overview}}
-("o" only for films whose Wikipedia summary is missing or very short). The file is a cache:
-re-running only looks up films that aren't in it yet. build_movie_db.py reads it.
+    TMDB_API_KEY=... python3 tools/fetch_tmdb_posters.py
+
+Posters are the only thing Movi takes from TMDB. They are kept in tools/posters.json: one entry for every film id of the
+core, "~/name.jpg" for a TMDB poster, a path or address for one from Wikimedia, "" for none. With ads on, the site
+doesn't use the file at all. The key is free (themoviedb.org, Settings > API) and never goes into the website.
 """
 import concurrent.futures as cf
-import glob
 import json
 import os
 import ssl
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-INDEX = os.path.join(ROOT, "docs", "data", "index.json")
-DETAILS = os.path.join(ROOT, "docs", "data", "details")
-CACHE = os.path.join(ROOT, "tools", "tmdb_data.json")
+import site_mode
+
+INDEX = site_mode.DOCS / "data" / "index.json"
 KEY = os.environ.get("TMDB_API_KEY")
-SHORT_PLOT = 120
 
 ctx = ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE") or None)
 
@@ -61,46 +60,38 @@ def find(title, year):
 
 
 def main():
+    if site_mode.ads_client():
+        sys.exit("The site has ads (docs/config.js), so it may not use TMDB posters.")
     if not KEY:
         sys.exit("Set TMDB_API_KEY")
-    index = json.load(open(INDEX))
-    films = index["films"]
-    shard = index["shard"]
-    plots = {}
-    for path in glob.glob(os.path.join(DETAILS, "*.json")):
-        n = int(os.path.basename(path).split(".")[0])
-        for i, row in enumerate(json.load(open(path))):
-            plots[n * shard + i] = row[1]
-    cache = json.load(open(CACHE)) if os.path.exists(CACHE) else {}
-    todo = [(fid, t, y) for fid, (t, y, *_) in enumerate(films) if f"{t}|{y}" not in cache]
-    print(f"{len(films)} films, {len(todo)} to look up", flush=True)
+    films = json.loads(INDEX.read_text(encoding="utf-8"))["films"]
+    posters = json.loads(site_mode.POSTERS.read_text(encoding="utf-8"))
+    posters += [""] * (len(films) - len(posters))
+    todo = [i for i, f in enumerate(films) if not posters[i] and f[1]]
+    print(f"{len(films)} films, {len(todo)} without a poster", flush=True)
 
-    def work(fid, t, y):
-        r = find(t, y)
-        if not r:
-            return {}
-        entry = {"p": r.get("poster_path") or "", "g": r.get("genre_ids") or []}
-        if len(plots.get(fid, "")) < SHORT_PLOT and r.get("overview"):
-            entry["o"] = r["overview"].strip()
-        return entry
+    def save():
+        site_mode.POSTERS.write_text(json.dumps(posters, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
-    done = 0
+    found = 0
     with cf.ThreadPoolExecutor(max_workers=16) as pool:
-        futures = {pool.submit(work, *job): job for job in todo}
-        for fut in cf.as_completed(futures):
-            _, t, y = futures[fut]
+        futures = {pool.submit(find, films[i][0], films[i][1]): i for i in todo}
+        for n, fut in enumerate(cf.as_completed(futures), 1):
+            i = futures[fut]
             try:
-                cache[f"{t}|{y}"] = fut.result()
+                path = (fut.result() or {}).get("poster_path")
             except Exception as e:  # keep going; a re-run retries anything missing
-                print("error", t, y, e, flush=True)
-            done += 1
-            if done % 2000 == 0:
-                json.dump(cache, open(CACHE, "w"), ensure_ascii=False, separators=(",", ":"))
-                print(f"{done}/{len(todo)}", flush=True)
-    json.dump(cache, open(CACHE, "w"), ensure_ascii=False, separators=(",", ":"))
-    vals = list(cache.values())
-    print(f"done: {sum(1 for v in vals if v.get('p'))} posters, {sum(1 for v in vals if v.get('g'))} with genres, "
-          f"{sum(1 for v in vals if v.get('o'))} new descriptions, of {len(vals)}")
+                print("error", films[i][:2], e, flush=True)
+                continue
+            if path:
+                posters[i] = "~" + path
+                found += 1
+            if n % 1000 == 0:
+                save()
+                print(f"{n}/{len(todo)}", flush=True)
+    save()
+    print(f"{found} posters found")
+    site_mode.apply()
 
 
 if __name__ == "__main__":

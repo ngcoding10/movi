@@ -10,12 +10,17 @@ links into the app (`#/film/<id>`) to be ranked.
 How a list is ordered, honestly:
 - Without --stats: by each film's prominence score in docs/data/index.json (built from how much
   Wikipedia coverage a film has, plus a bonus for widely acclaimed classics). It is not a rating.
+- Only films with a description are listed, and none with fewer facts than that: a page has to be worth reading.
 - With --stats: a JSON array of {"filmId", "avg", "n"} (the `movi_stats/top` document's `films`
   array, exported by someone signed in). Films with at least MIN_RANKINGS rankings come first,
   ordered by members' average score, and the page shows that average and count. Nothing is invented:
   films without enough rankings show no score.
 
-Re-run after the film data changes; the output is deterministic.
+Pictures follow the ads setting in docs/config.js (see tools/site_mode.py): TMDB posters while there are no ads,
+free pictures from Wikimedia Commons and posters drawn by Movi with ads.
+
+Re-run after the film data changes; the output is deterministic. A page keeps its date in the sitemap for as long as
+its content stays the same.
 """
 import argparse
 import html
@@ -23,6 +28,7 @@ import json
 import re
 from datetime import date
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -30,6 +36,7 @@ OUT = DOCS / "lists"
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from set_site_url import SITE_URL as SITE  # one place for the public address
+from site_mode import ads_client  # noqa: E402
 MIN_FILMS = 8        # fewer than this with posters: no page
 MAX_FILMS = 25
 MIN_RANKINGS = 3     # member scores are shown only from this many rankings
@@ -55,46 +62,64 @@ GENRES = {
     "Musical": ("musicals", "musicals"),
 }
 YEARS = [2026, 2025, 2024]
-# Films tagged with these never appear on a list page (all-ages site).
+DECADES = [2010, 2000, 1990, 1980, 1970, 1960, 1950, 1940, 1930, 1920]
+# Country in the data -> adjective. Only films made in that country alone count: "Top French movies" with a
+# Hollywood co-production at number one would be a poor list.
+COUNTRIES = {"France": "French", "Japan": "Japanese", "South Korea": "South Korean", "Italy": "Italian", "India": "Indian", "Germany": "German",
+             "Spain": "Spanish", "Mexico": "Mexican", "Sweden": "Swedish", "Denmark": "Danish", "Brazil": "Brazilian", "Australia": "Australian", "Soviet Union": "Soviet", "United Kingdom": "British"}
+# Films tagged with these never appear on a list page (all-ages site), nor films Wikidata calls pornographic or erotic
+# (they have no prominence at all in the data).
 EXCLUDE = {"Horror", "Slasher"}
+MIN_PLOT = 90        # letters of description a film needs to be listed
+ADS = bool(ads_client())
 TMDB = {"s": "w185", "m": "w342"}
+COMMONS = "https://upload.wikimedia.org/wikipedia/commons/"
 
 e = html.escape
 
 
 def load():
-    idx = json.loads((DOCS / "data" / "index.json").read_text())
-    core = idx.get("corePosters", len(idx["films"]))
-    rest = json.loads((DOCS / "data" / "posters.json").read_text())
+    data = lambda *p: json.loads((DOCS / "data").joinpath(*p).read_text(encoding="utf-8"))
+    idx = data("index.json")
+    art = data("art.json")
+    posters = [] if ADS else json.loads((ROOT / "tools" / "posters.json").read_text(encoding="utf-8"))
     films = []
-    for i, row in enumerate(idx["films"]):
-        title, year, g, poster, pop = row[:5]
-        if not poster and i >= core and i - core < len(rest):
-            poster = rest[i - core]
-        films.append({"id": i, "title": title, "year": year, "genres": [idx["genres"][x] for x in g], "poster": poster, "pop": pop})
+    for n in range(0, len(idx["films"]), idx["shard"]):
+        for k, d in enumerate(data("details", f"{n // idx['shard']}.json")):
+            i = n + k
+            title, year, g, pop = idx["films"][i][:4]
+            cast, plot, href, directors, countries, minutes, credit = (d + [None] * 7)[:7]
+            films.append({"id": i, "title": title, "year": year, "genres": [idx["genres"][x] for x in g], "pop": pop, "poster": posters[i] if i < len(posters) else "",
+                          "art": art.get(str(i), ""), "cast": cast or [], "plot": plot or "", "href": href or "", "directors": directors or [],
+                          "countries": countries or [], "minutes": minutes or 0, "credit": credit})
     return idx, films
 
 
-def poster_url(base, p, size="m"):
-    if not p:
-        return ""
+def commons_url(art, size):
+    """The same as commonsUrl in docs/js/films.js."""
+    folder, name = art[2:4], quote(art[5:], safe="~()*!'")
+    width = {"2": {"s": 250, "m": 330}, "3": {"s": 250, "m": 330}}.get(art[1], {}).get(size)
+    return f"{COMMONS}thumb/{folder[0]}/{folder}/{name}/{width}px-{name}" if width else f"{COMMONS}{folder[0]}/{folder}/{name}"
+
+
+def picture(f, size="m"):
+    """(address, is it a poster) of the film's artwork; ("", False) for a poster drawn by Movi."""
+    p = f["poster"]
     if p.startswith("~"):
-        return f"https://image.tmdb.org/t/p/{TMDB[size]}{p[1:]}"
-    return p if p.startswith("http") else base + p
+        return f"https://image.tmdb.org/t/p/{TMDB[size]}{p[1:]}", True
+    if p:
+        return p if p.startswith("http") else "https://upload.wikimedia.org/wikipedia/" + p, True
+    return (commons_url(f["art"], size), f["art"][0] == "p") if f["art"] else ("", False)
 
 
-_shards = {}
-
-
-def details(fid, shard):
-    n = fid // shard
-    if n not in _shards:
-        f = DOCS / "data" / "details" / f"{n}.json"
-        _shards[n] = json.loads(f.read_text()) if f.exists() else []
-    rows = _shards[n]
-    row = rows[fid % shard] if fid % shard < len(rows) else None
-    cast, plot, href = (row + [[], "", ""])[:3] if row else ([], "", "")
-    return cast or [], plot or "", href or ""
+def poster_html(f, size, load, alt=True):
+    """The film's poster. lists.js draws Movi's own poster where there is no artwork (or it can't be had), from the data-* here."""
+    url, poster = picture(f, size)
+    facts = f'data-id="{f["id"]}" data-title="{e(f["title"])}" data-year="{f["year"]}" data-genres="{e("|".join(f["genres"]))}"'
+    w, h = (342, 513) if size == "m" else (185, 278)
+    if url and poster:
+        return f'<img class="pst" src="{e(url)}" alt="{e("Poster for " + f["title"]) if alt else ""}" width="{w}" height="{h}" {load} decoding="async" referrerpolicy="no-referrer" {facts}>'
+    return f'<span class="pst drawn" {facts}{f" data-picture={chr(34)}{e(url)}{chr(34)}" if url else ""}>{e(f["title"]) if alt else ""}</span>'
 
 
 def short_plot(text, limit=240):
@@ -112,7 +137,7 @@ def build_lists(films, stats):
     lists = []
 
     def ordered(pool):
-        pool = [f for f in pool if f["poster"] and not EXCLUDE & set(f["genres"])]
+        pool = [f for f in pool if len(f["plot"]) >= MIN_PLOT and f["pop"] > 0 and not EXCLUDE & set(f["genres"])]
         def key(f):
             s = stats.get(f["id"])
             rated = s and s["n"] >= MIN_RANKINGS
@@ -132,6 +157,14 @@ def build_lists(films, stats):
         top = ordered([f for f in films if g in f["genres"]])
         if len(top) >= MIN_FILMS:
             lists.append({"slug": f"{slug}-all-time", "title": f"Top {plural} of all time", "short": plural.capitalize(), "year": None, "genre": g, "films": top})
+    for d in DECADES:
+        top = ordered([f for f in films if d <= f["year"] < d + 10])
+        if len(top) >= MAX_FILMS:
+            lists.append({"slug": f"movies-{d}s", "title": f"Top movies of the {d}s", "short": f"The {d}s", "year": None, "genre": None, "decade": d, "films": top})
+    for c, adjective in COUNTRIES.items():
+        top = ordered([f for f in films if f["countries"] == [c]])
+        if len(top) >= MAX_FILMS:
+            lists.append({"slug": f"{adjective.lower().replace(' ', '-')}-movies", "title": f"Top {adjective} movies", "short": adjective, "year": None, "genre": None, "country": c, "films": top})
     return lists
 
 
@@ -145,14 +178,25 @@ HEAD = """<!doctype html>
   <meta name="description" content="{desc}">
   <link rel="canonical" href="{canonical}">
   <meta name="theme-color" content="#121214">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Movi">
+  <meta property="og:title" content="{title}">
+  <meta property="og:description" content="{desc}">
+  <meta property="og:url" content="{canonical}">
+  <meta property="og:image" content="{site}og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../icon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://image.tmdb.org">
+  <link rel="preconnect" href="{host}">
   <link rel="preload" href="../fonts/poppins-400-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../fonts/fonts.css">
   <link rel="stylesheet" href="lists.css">
+  <link rel="stylesheet" href="../title-poster.css">
+  <script src="../config.js" defer></script>
   <script src="../analytics.js" defer></script>
-  <script src="lists.js" defer></script>
-</head>
+  <script src="lists.js" type="module"></script>
+{data}</head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="lh">
@@ -163,13 +207,28 @@ HEAD = """<!doctype html>
 
 FOOT = """  <footer class="lf">
     <nav aria-label="Footer"><a href="../">Movi</a><a href="./">Movie lists</a><a href="../about.html">About</a><a href="../contact.html">Contact</a><a href="../privacy.html">Privacy</a><a href="../terms.html">Terms</a></nav>
-    <p>Film descriptions are from Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license noopener">CC BY-SA 4.0</a>). Posters are from TMDB and Wikimedia. Movi is not endorsed or certified by TMDB.</p>
+    <p>Film data is from Wikidata. Descriptions are from Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license noopener">CC BY-SA 4.0</a>). {pictures}</p>
   </footer>
 </body>
 </html>
 """
 
 AD = '    <aside class="ad-slot" aria-label="Advertisement"><span>Advertisement</span></aside>\n'
+
+
+def head(title, desc, canonical, data):
+    # "<" can't close the script early, whatever a film is called
+    ld = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    return HEAD.format(title=e(title), desc=e(desc), canonical=canonical, site=SITE, host="https://upload.wikimedia.org" if ADS else "https://image.tmdb.org",
+                       data=f'  <script type="application/ld+json">{ld}</script>\n')
+
+
+def crumbs(*steps):
+    return {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": n, "name": name, "item": url} for n, (name, url) in enumerate(steps, 1)]}
+
+
+FOOT = FOOT.replace("{pictures}", "Pictures are free files from Wikimedia Commons, credited next to them. All other posters are drawn by Movi and are not the films' official posters." if ADS
+                    else "Posters are from TMDB and Wikimedia, or drawn by Movi. This product uses the TMDB API but is not endorsed or certified by TMDB.")
 
 
 def how_text(lst, stats):
@@ -181,34 +240,56 @@ def how_text(lst, stats):
             "in Movi's film database (how widely it's covered). It's not a rating. Rank the ones you've seen and the list gets better.")
 
 
-def film_item(f, n, base, shard, stats, eager):
-    _, plot, href = details(f["id"], shard)
+def runtime(m):
+    return f"{m} min" if m < 60 else f"{m // 60} h {m % 60} min" if m % 60 else f"{m // 60} h"
+
+
+def film_item(f, n, stats, eager):
     s = stats.get(f["id"])
     score = f'<p class="score"><b>{s["avg"]:.1f}</b> Movi average from {s["n"]} rankings</p>' if s and s["n"] >= MIN_RANKINGS else ""
-    alt = f'Poster for {f["title"]} ({f["year"]})'
     load = 'fetchpriority="high"' if n == 1 else ('loading="eager"' if eager else 'loading="lazy"')
-    wiki = f' <a class="src" href="https://en.wikipedia.org/wiki/{e(href)}" rel="noopener">Wikipedia</a>' if href else ""
+    wiki = f' <a class="src" href="https://en.wikipedia.org/wiki/{e(quote(f["href"], safe="_(),!:"))}" rel="noopener">Wikipedia</a>' if f["href"] else ""
+    facts = [*f["genres"][:3], *f["countries"][:2], *([runtime(f["minutes"])] if f["minutes"] else [])]
+    people = "".join(f"<p class=\"who\"><b>{label}</b> {e(', '.join(names))}</p>" for label, names in
+                     (("Directors" if len(f["directors"]) > 1 else "Director", f["directors"]), ("With", f["cast"][:4])) if names)
+    credit = ""
+    if f["art"] and "/commons/" in picture(f)[0] and f["credit"]:
+        page_url = "https://commons.wikimedia.org/wiki/File:" + quote(f["art"][5:], safe="_(),!")
+        credit = f'<p class="pic">Picture: <a href="{e(page_url)}" rel="noopener">{e(", ".join(x for x in (f["credit"][1], f["credit"][0]) if x))}</a></p>'
     return f"""      <li class="film">
-        <img class="pst" src="{e(poster_url(base, f['poster']))}" alt="{e(alt)}" width="342" height="513" {load} decoding="async">
+        {poster_html(f, "m", load)}
         <div class="fb">
           <h2><a href="../#/film/{f['id']}">{e(f['title'])}</a> <span class="y">{f['year']}</span></h2>
-          <p class="g">{e(' · '.join(f['genres'][:4]))}</p>
+          <p class="g">{e(' · '.join(facts))}</p>
           {score}
-          <p class="plot">{e(short_plot(plot)) if plot else ''}{wiki}</p>
+          <p class="plot">{e(short_plot(f["plot"]))}{wiki}</p>
+          {people}{credit}
           <a class="rank" href="../#/film/{f['id']}" aria-label="Rank it on Movi: {e(f['title'])}">Rank it on Movi <span aria-hidden="true">→</span></a>
         </div>
       </li>
 """
 
 
-def page(lst, lists, base, shard, stats):
+def page(lst, lists, stats):
     films = lst["films"]
-    what = lst["genre"].lower() if lst["genre"] else ""
-    span = f"released in {lst['year']}" if lst["year"] else "from every decade"
-    lead = f"{len(films)} {what + ' ' if what else ''}films {span}, each one ready to rank on Movi."
+    what = {"Science Fiction": "science fiction", "Animated": "animated"}.get(lst["genre"], (lst["genre"] or "").lower())
+    if lst.get("country"):
+        first, last = min(f["year"] for f in films), max(f["year"] for f in films)
+        lead = f"{len(films)} films made in {'the ' if lst['country'] in ('Soviet Union', 'United Kingdom') else ''}{lst['country']} alone (no co-productions), from {first} to {last}, each one ready to rank on Movi."
+    else:
+        span = f"released in {lst['year']}" if lst["year"] else f"released from {lst['decade']} to {lst['decade'] + 9}" if lst.get("decade") else "from every decade"
+        lead = f"{len(films)} {what + ' ' if what else ''}films {span}, each one ready to rank on Movi."
     desc = f"{lst['title']}: {', '.join(f['title'] for f in films[:4])} and more. Pick which you liked more and Movi builds your own 0–10 scores."
-    related = [l for l in lists if l is not lst and ((lst["year"] and l["year"] == lst["year"]) or (lst["genre"] and l["genre"] == lst["genre"]))][:10]
-    out = [HEAD.format(title=e(f"{lst['title']} · Movi"), desc=e(desc), canonical=f"{SITE}lists/{lst['slug']}.html")]
+    related = [l for l in lists if l is not lst and ((lst["year"] and l["year"] == lst["year"]) or (lst["genre"] and l["genre"] == lst["genre"])
+                                              or (lst.get("decade") and l.get("decade")) or (lst.get("country") and l.get("country")))][:12]
+    url = f"{SITE}lists/{lst['slug']}.html"
+    out = [head(f"{lst['title']} · Movi", desc, url, {"@context": "https://schema.org", "@graph": [
+        crumbs(("Movi", SITE), ("Movie lists", f"{SITE}lists/"), (lst["title"], url)),
+        {"@type": "ItemList", "name": lst["title"], "numberOfItems": len(films), "itemListOrder": "https://schema.org/ItemListOrderAscending", "itemListElement": [
+            {"@type": "ListItem", "position": n, "item": {"@type": "Movie", "name": f["title"], "datePublished": str(f["year"]), "genre": f["genres"][:3],
+                                                          **({"director": [{"@type": "Person", "name": d} for d in f["directors"]]} if f["directors"] else {}),
+                                                          **({"sameAs": "https://en.wikipedia.org/wiki/" + quote(f["href"], safe="_(),!:")} if f["href"] else {})}}
+            for n, f in enumerate(films, 1)]}]})]
     out.append(f"""  <main id="main" class="wrap">
     <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Movi</a><span aria-hidden="true">/</span><a href="./">Lists</a><span aria-hidden="true">/</span><span aria-current="page">{e(lst['title'])}</span></nav>
     <h1>{e(lst['title'])}</h1>
@@ -217,7 +298,7 @@ def page(lst, lists, base, shard, stats):
     <ol class="films">
 """)
     for n, f in enumerate(films, 1):
-        out.append(film_item(f, n, base, shard, stats, n <= 3))
+        out.append(film_item(f, n, stats, n <= 3))
         if n == AD_AFTER and len(films) > AD_AFTER:
             out.append("    </ol>\n" + AD + f'    <ol class="films" start="{n + 1}" style="counter-reset: film {n}">\n')
     out.append("    </ol>\n")
@@ -235,20 +316,21 @@ def page(lst, lists, base, shard, stats):
     return "".join(out)
 
 
-def index_page(lists, base):
-    out = [HEAD.format(title="Movie lists · Movi", desc="Top movies of 2026, 2025 and 2024 by genre, plus all-time lists, each ready to rank on Movi.", canonical=f"{SITE}lists/")]
+def index_page(lists):
+    out = [head("Movie lists · Movi", "Top movies of 2026, 2025 and 2024 by genre, plus the best-known films of every decade, genre and a dozen countries, each ready to rank on Movi.", f"{SITE}lists/",
+                {"@context": "https://schema.org", "@graph": [crumbs(("Movi", SITE), ("Movie lists", f"{SITE}lists/"))]})]
     out.append("""  <main id="main" class="wrap">
     <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Movi</a><span aria-hidden="true">/</span><span aria-current="page">Lists</span></nav>
     <h1>Movie lists</h1>
-    <p class="lead">The biggest films of each year and genre, built from Movi's film database. Open any film to rank it.</p>
+    <p class="lead">The best-known films by year, genre, decade and country, built from Movi's film database. Open any film to rank it.</p>
 """)
-    groups = [(str(y), [l for l in lists if l["year"] == y]) for y in YEARS] + [("All time", [l for l in lists if not l["year"]])]
+    groups = [(str(y), [l for l in lists if l["year"] == y]) for y in YEARS] + [("All time", [l for l in lists if l["genre"] and not l["year"]]), ("By decade", [l for l in lists if l.get("decade")]), ("By country", [l for l in lists if l.get("country")])]
     for gi, (name, ls) in enumerate(groups):
         if not ls:
             continue
         out.append(f'    <section class="group"><h2>{e(name)}</h2><ul class="cards">\n')
         for l in ls:
-            imgs = "".join(f'<img src="{e(poster_url(base, f["poster"], "s"))}" alt="" width="185" height="278" loading="lazy" decoding="async">' for f in l["films"][:3])
+            imgs = "".join(poster_html(f, "s", 'loading="lazy"', alt=False) for f in l["films"][:3])
             out.append(f'      <li><a class="lcard" href="{l["slug"]}.html"><span class="fan" aria-hidden="true">{imgs}</span><span class="lt">{e(l["short"])}</span><span class="ln">{len(l["films"])} films</span></a></li>\n')
         out.append("    </ul></section>\n")
         if gi == 0:
@@ -270,15 +352,26 @@ def main():
     idx, films = load()
     lists = build_lists(films, stats)
     OUT.mkdir(exist_ok=True)
-    for old in OUT.glob("*.html"):
-        old.unlink()
-    for l in lists:
-        (OUT / f"{l['slug']}.html").write_text(page(l, lists, idx["posterBase"], idx["shard"], stats))
-    (OUT / "index.html").write_text(index_page(lists, idx["posterBase"]))
-    urls = [f"{SITE}lists/"] + [f"{SITE}lists/{l['slug']}.html" for l in lists]
+    pages = {f"{l['slug']}.html": page(l, lists, stats) for l in lists}
+    pages["index.html"] = index_page(lists)
+    # An honest date for search engines: the day the page last changed, which is today only if it changes now. Turning
+    # posters over to free pictures (or back) is no change to what a page says.
+    says = lambda text: re.sub(r"<head>.*?</head>|<footer.*?</footer>|<(?:img|span) class=\"pst.*?>|<p class=\"pic\">.*?</p>", "", text, flags=re.S)
+    old_map = (OUT / "sitemap.xml").read_text(encoding="utf-8") if (OUT / "sitemap.xml").exists() else ""
+    dates = {u.rsplit("/", 1)[1] or "index.html": d for u, d in re.findall(r"<loc>([^<]*)</loc><lastmod>([^<]*)</lastmod>", old_map)}
     today = date.today().isoformat()
+    for old in OUT.glob("*.html"):
+        if old.name not in pages:
+            old.unlink()
+            print("removed", old.name)
+    for name, text in pages.items():
+        path = OUT / name
+        if not path.exists() or says(path.read_text(encoding="utf-8")) != says(text):
+            dates[name] = today
+        path.write_text(text, encoding="utf-8")
+    urls = [(f"{SITE}lists/" + ("" if name == "index.html" else name), dates.get(name, today)) for name in ["index.html", *(f"{l['slug']}.html" for l in lists)]]
     (OUT / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-                                     + "".join(f"  <url><loc>{u}</loc><lastmod>{today}</lastmod></url>\n" for u in urls) + "</urlset>\n")
+                                     + "".join(f"  <url><loc>{u}</loc><lastmod>{d}</lastmod></url>\n" for u, d in urls) + "</urlset>\n", encoding="utf-8")
     print(f"{len(lists)} lists written to {OUT.relative_to(ROOT)}")
 
 

@@ -26,9 +26,9 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Movi">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Movi","url":"https://ngcoding10.github.io/movi/","description":"A free app for ranking the movies you've seen by picking which one you liked more."}</script>
   <title>Movi: rank every movie you've seen</title>
-  <link rel="preconnect" href="https://image.tmdb.org">
-  <link rel="dns-prefetch" href="https://upload.wikimedia.org">
+  <!-- mode:connect --><link rel="preconnect" href="https://image.tmdb.org"><!-- /mode -->
   <!-- Fonts are served from this site (fonts/fonts.css); the two the first screen needs are fetched early. -->
   <link rel="preload" href="fonts/poppins-400-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/poppins-600-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -38,9 +38,12 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="title-poster.css">
   <link rel="modulepreload" href="js/app.js">
   <link rel="modulepreload" href="js/films.js">
   <link rel="modulepreload" href="js/data-version.js">
+  <link rel="modulepreload" href="js/title-poster.js">
+  <link rel="modulepreload" href="js/tail.js">
   <link rel="modulepreload" href="js/state.js">
   <link rel="modulepreload" href="js/api/index.js">
   <script src="config.js" defer></script>
@@ -91,8 +94,6 @@
         </ul>
       </section>
 
-      <aside class="ad-slot" aria-label="Advertisement"><span>Advertisement</span></aside>
-
       <section class="i-sec" aria-labelledby="lists-h">
         <h2 id="lists-h">Movie lists</h2>
         <p>The biggest films of each year and genre, ready to rank.</p>
@@ -112,10 +113,10 @@
         <div class="faq">
           <details><summary>Is Movi free?</summary><p>Yes. Ranking, lists, friends and recommendations are all free.</p></details>
           <details><summary>Do I need an account?</summary><p>No account is needed to browse films and lists. You need one to rank films, keep your lists and follow friends. Sign up with Google or with an email and password.</p></details>
-          <details><summary>How many films can I rank?</summary><p>Movi's database has more than 39,000 films, from silent classics to this year's releases. If you've seen it, it's probably there.</p></details>
+          <details><summary>How many films can I rank?</summary><p>As many as you've seen. Movi has more than <!-- films -->434,000<!-- /films --> films: every one we could find on Wikidata, from 1890s shorts to this year's releases.</p></details>
           <details><summary>Can I change a ranking later?</summary><p>Yes. Re-rank a film whenever your opinion changes, or remove it. Every other score adjusts to match.</p></details>
-          <details><summary>Who can see my rankings?</summary><p>Your profile and rankings are visible to other signed-in Movi members. Make your profile private in Settings and only followers you approve can see them.</p></details>
-          <details><summary>Can I take my data with me or delete it?</summary><p>Yes. Settings has <i>Export my data</i> (a JSON file of everything you've ranked) and <i>Delete account</i>, which removes it all.</p></details>
+          <details><summary>Who can see my rankings?</summary><p>Other signed-in Movi members can see your profile, rankings and notes. There are no private accounts. People who are not signed in can't see any of it, and your To rank list and email address are never shown to anyone.</p></details>
+          <details><summary>Can I take my data with me or delete it?</summary><p>Yes. Settings has <i>Export my data</i> (a JSON file of everything you've ranked) and <i>Delete my Movi data</i>, which removes it all.</p></details>
         </div>
       </section>
     </div>
@@ -123,7 +124,7 @@
 
   <footer class="site-foot">
     <nav aria-label="Footer"><a href="lists/">Movie lists</a><a href="about.html">About</a><a href="contact.html">Contact</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></nav>
-    <p>Film descriptions are from Wikipedia. Posters are from TMDB and Wikimedia.</p>
+    <p><!-- mode:foot -->Film data is from Wikidata and descriptions are from Wikipedia. Posters are from TMDB and Wikimedia, or drawn by Movi.<!-- /mode --></p>
   </footer>
 
   <div id="sheet" class="sheet" hidden></div>

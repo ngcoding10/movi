@@ -7,12 +7,12 @@
   <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>About Movi and film data credits</title>
-  <meta name="description" content="What Movi is, who runs it, and where its film information and posters come from.">
+  <meta name="description" content="What Movi is, who runs it, and where its film information and pictures come from.">
   <link rel="canonical" href="https://ngcoding10.github.io/movi/about.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Movi">
   <meta property="og:title" content="About Movi">
-  <meta property="og:description" content="What Movi is, who runs it, and where its film information and posters come from.">
+  <meta property="og:description" content="What Movi is, who runs it, and where its film information and pictures come from.">
   <meta property="og:url" content="https://ngcoding10.github.io/movi/about.html">
   <meta property="og:image" content="https://ngcoding10.github.io/movi/og-image.jpg">
   <meta property="og:image:width" content="1200">
@@ -49,17 +49,17 @@
   <p class="lead">Movi is a free app for ranking the movies you've seen. Instead of giving stars, you pick which of two films you liked more, and Movi turns your picks into 0–10 scores and a ranked list. You can follow friends, compare taste and find what to watch next.</p>
 
   <h2>Who runs it</h2>
-  <p>Movi is a small independent project. It is free to use and is supported by advertising. To get in touch, see the <a href="contact.html">contact page</a>.</p>
+  <p>Movi is a small independent project. It is free to use and may show ads to pay for itself. To get in touch, see the <a href="contact.html">contact page</a>.</p>
 
   <h2>Film data and credits</h2>
-  <div class="credit">
+  <!-- mode:credit --><div class="credit">
     <a href="https://www.themoviedb.org/" target="_blank" rel="noopener"><img src="tmdb-logo.svg" width="120" height="16" alt="TMDB (The Movie Database)"></a>
-    <p>This product uses the TMDB API but is not endorsed or certified by TMDB. Movie posters and some descriptions come from <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">The Movie Database (TMDB)</a>.</p>
-  </div>
+    <p>This product uses the TMDB API but is not endorsed or certified by TMDB. Most movie posters come from <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">The Movie Database (TMDB)</a>. Nothing else in Movi does.</p>
+  </div><!-- /mode -->
   <ul>
-    <li><b>Wikipedia:</b> film titles, years, genres, cast and most descriptions are adapted from Wikipedia articles, through the <a href="https://github.com/prust/wikipedia-movie-data" target="_blank" rel="noopener">Wikipedia movie data</a> collection. That text is available under the <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">Creative Commons Attribution-ShareAlike 4.0 licence</a>; Movi shortens and reformats it. Each film page links to its Wikipedia article.</li>
-    <li><b>Wikidata:</b> other names for films and how widely known they are come from <a href="https://www.wikidata.org/" target="_blank" rel="noopener">Wikidata</a> (CC0).</li>
-    <li><b>Posters</b> not available on TMDB are loaded from Wikimedia, as shown on the film's Wikipedia article.</li>
+    <li><b>Wikidata:</b> which films exist, and their titles, years, directors, countries, running times and many genres and cast lists, come from <a href="https://www.wikidata.org/" target="_blank" rel="noopener">Wikidata</a>, which anyone may use freely (CC0). Movi has more than <!-- films -->434,000<!-- /films --> films: every one we could find there, except adverts, music videos, newsreels and nearly all adult films. Wikidata is written by volunteers, so some films are missing and some entries are thin or wrong. If you know better, you can fix it there.</li>
+    <li><b>Wikipedia:</b> film descriptions, and the genres and cast of the older part of the catalogue, are adapted from Wikipedia articles, partly through the <a href="https://github.com/prust/wikipedia-movie-data" target="_blank" rel="noopener">Wikipedia movie data</a> collection. For lesser-known films, the description is read live from Wikipedia when you open the film. That text is available under the <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">Creative Commons Attribution-ShareAlike 4.0 licence</a>; Movi shortens and reformats it. Each film page links to its Wikipedia article, where the authors are listed.</li>
+    <li><!-- mode:pictures --><b>Other pictures:</b> some posters are loaded from Wikimedia, as shown on the film's Wikipedia article. Where neither has one, Movi shows a freely licensed picture from <a href="https://commons.wikimedia.org/" target="_blank" rel="noopener">Wikimedia Commons</a>, with its author and licence on the film's page, or a poster drawn by Movi itself.<!-- /mode --></li>
     <li>Movie titles, posters and artwork belong to their respective owners. Scores and recommendations in Movi are opinions and estimates, not facts.</li>
   </ul>
 

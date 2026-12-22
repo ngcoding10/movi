@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Make the pages match the one ads setting in docs/config.js.
+
+    python3 tools/site_mode.py            # bring every page and file in line with the setting
+    python3 tools/site_mode.py --check    # only say whether they are (exit code 1 when not)
+
+TMDB lets a site show its posters free of charge only while the site is non-commercial. So while `adsense.client` in
+docs/config.js is empty, Movi shows TMDB posters with the credit TMDB asks for; as soon as a publisher ID is set,
+nothing may be loaded from TMDB, linked to it or credited to it, and the posters are free pictures from Wikimedia
+Commons or drawn by Movi. The app reads the setting itself (docs/js/films.js). The rest is done here: the marked parts
+of the HTML pages, the poster files, the TMDB logo and the list pages. tools/go_live.py runs this for you.
+"""
+import json
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DOCS = ROOT / "docs"
+CONFIG = DOCS / "config.js"
+POSTERS = ROOT / "tools" / "posters.json"
+LOGO = ROOT / "tools" / "tmdb-logo.svg"
+POSTER_SHARD = 1000      # the same as in docs/js/films.js
+
+# name -> (while there are no ads, with ads). A part looks like this in a page: <!-- mode:name -->...<!-- /mode -->
+PARTS = {
+    "connect": (
+        '<link rel="preconnect" href="https://image.tmdb.org">',
+        '<link rel="preconnect" href="https://upload.wikimedia.org">',
+    ),
+    "foot": (
+        "Film data is from Wikidata and descriptions are from Wikipedia. Posters are from TMDB and Wikimedia, or drawn by Movi.",
+        "Film data is from Wikidata and descriptions are from Wikipedia. Pictures are from Wikimedia Commons, and posters are drawn by Movi.",
+    ),
+    "credit": (
+        """<div class="credit">
+    <a href="https://www.themoviedb.org/" target="_blank" rel="noopener"><img src="tmdb-logo.svg" width="120" height="16" alt="TMDB (The Movie Database)"></a>
+    <p>This product uses the TMDB API but is not endorsed or certified by TMDB. Most movie posters come from <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">The Movie Database (TMDB)</a>. Nothing else in Movi does.</p>
+  </div>""",
+        "",
+    ),
+    "pictures": (
+        "<b>Other pictures:</b> some posters are loaded from Wikimedia, as shown on the film's Wikipedia article. Where neither has one, Movi shows a freely licensed picture from <a href=\"https://commons.wikimedia.org/\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>, with its author and licence on the film's page, or a poster drawn by Movi itself.",
+        "<b>Pictures:</b> film pictures are freely licensed or public-domain files from <a href=\"https://commons.wikimedia.org/\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>, with the author and licence on each film's page. All other posters are drawn by Movi itself from the film's title, year and genre. They are not the films' official posters.",
+    ),
+    "terms": (
+        "and posters from TMDB and Wikimedia (see <a href=\"about.html\">About</a> for full credits). This product uses the TMDB API but is not endorsed or certified by TMDB.",
+        "and pictures from Wikimedia Commons (see <a href=\"about.html\">About</a> for full credits). Many posters are drawn by Movi and are not the films' official posters.",
+    ),
+    "privacy": (
+        "<b>TMDB</b> and <b>Wikimedia</b> serve the movie posters. Your browser loads them directly from them, so they receive your IP address and browser type, as any site you load a picture from does.",
+        "<b>Wikimedia Commons</b> serves the film pictures. Your browser loads them directly from there, so Wikimedia receives your IP address and browser type, as any site you load a picture from does.",
+    ),
+    "adlead": (
+        "Movi shows no ads at the moment.",
+        "Movi is paid for by advertising, so this page also explains the cookies that Google and its partners use to show and measure ads.",
+    ),
+    "ads": (
+        """<p>Movi shows no ads at the moment and sets no advertising cookies. If that changes, this page will explain it from the day it does.</p>
+  <p>Movi stores a few settings in your browser (see "What we collect") and Firebase keeps you signed in. These are needed for the app to work.</p>""",
+        """<p>Movi shows ads served by <b>Google AdSense</b> on its movie list pages. Third-party vendors, including Google, use cookies to serve ads based on your previous visits to this website and other websites. Google's use of advertising cookies, including the DoubleClick cookie, enables it and its partners to serve ads to you based on your visits to Movi and other sites on the internet.</p>
+  <ul>
+    <li>You can opt out of personalised advertising in Google's <a href="https://www.google.com/settings/ads">Ads Settings</a>, or opt out of some third-party vendors' use of cookies at <a href="https://www.aboutads.info/choices/">aboutads.info</a>.</li>
+    <li>Learn <a href="https://policies.google.com/technologies/partner-sites">how Google uses information from sites or apps that use its services</a>.</li>
+    <li>Movi itself also stores a few settings in your browser (see "What we collect") and Firebase keeps you signed in. These are needed for the app to work.</li>
+  </ul>""",
+    ),
+    "eea": (
+        "If you visit from the European Economic Area, the United Kingdom or Switzerland, analytics cookies stay off for you, and there are no advertising cookies. We rely on running the service you asked for (our contract with you) for your account data.",
+        "If you visit from the European Economic Area, the United Kingdom or Switzerland, advertising and analytics cookies stay off until you agree to them in the consent message shown on the site, and you can change your choice at any time from that message. Without consent, Google may still show non-personalised ads, which use cookies only for things like frequency capping, fraud prevention and aggregated reporting. We rely on your consent for advertising and analytics cookies, and on running the service you asked for (our contract with you) for your account data.",
+    ),
+}
+PART = re.compile(r"<!-- mode:(\w+) -->(.*?)<!-- /mode -->", re.S)
+
+
+def ads_client():
+    """The AdSense publisher ID in docs/config.js, or "" while there is none (the same test as in js/films.js)."""
+    m = re.search(r"""adsense:\s*\{[^}]*?client:\s*["']([^"']*)["']""", CONFIG.read_text(encoding="utf-8"))
+    return m[1] if m and re.fullmatch(r"ca-pub-\d+", m[1]) else ""
+
+
+def pages():
+    return sorted(DOCS.glob("*.html"))
+
+
+FILMS = re.compile(r"<!-- films -->.*?<!-- /films -->", re.S)
+
+
+def with_parts(text, ads):
+    if FILMS.search(text):     # the size of the catalogue, rounded down
+        total = json.loads((DOCS / "data" / "index.json").read_text(encoding="utf-8"))["total"]
+        text = FILMS.sub(f"<!-- films -->{total // 1000 * 1000:,}<!-- /films -->", text)
+    return PART.sub(lambda m: f"<!-- mode:{m[1]} -->{PARTS[m[1]][ads]}<!-- /mode -->", text)
+
+
+def problems():
+    """What doesn't match the setting, as a list of sentences."""
+    ads = bool(ads_client())
+    bad = [f"{p.name} is written for the other setting, or for a catalogue of another size" for p in pages() if with_parts(p.read_text(encoding="utf-8"), ads) != p.read_text(encoding="utf-8")]
+    if (DOCS / "tmdb-logo.svg").exists() == ads:
+        bad.append("tmdb-logo.svg is there" if ads else "tmdb-logo.svg is missing")
+    if (DOCS / "data" / "posters").is_dir() == ads:
+        bad.append("data/posters is there" if ads else "data/posters is missing")
+    if ads:
+        for p in [*pages(), *sorted((DOCS / "lists").glob("*.html"))]:
+            if re.search(r"tmdb|themoviedb|wikipedia/en/", p.read_text(encoding="utf-8"), re.I):
+                bad.append(f"{p.relative_to(DOCS)} still mentions TMDB or uses a non-free picture")
+    elif "image.tmdb.org" not in (DOCS / "lists" / "index.html").read_text(encoding="utf-8"):
+        bad.append("the list pages are built for ads")
+    return bad
+
+
+def write_posters(ads):
+    folder = DOCS / "data" / "posters"
+    shutil.rmtree(folder, ignore_errors=True)
+    if ads:
+        return
+    folder.mkdir()
+    posters = json.loads(POSTERS.read_text(encoding="utf-8"))
+    core = len(json.loads((DOCS / "data" / "index.json").read_text(encoding="utf-8"))["films"])
+    for n in range(0, core, POSTER_SHARD):   # a file for every thousand films of the core, so none is ever "not found"
+        (folder / f"{n // POSTER_SHARD}.json").write_text(json.dumps(posters[n:n + POSTER_SHARD], ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
+def apply():
+    ads = bool(ads_client())
+    for p in pages():
+        text = p.read_text(encoding="utf-8")
+        new = with_parts(text, ads)
+        if new != text:
+            p.write_text(new, encoding="utf-8")
+            print("updated", p.relative_to(ROOT))
+    if ads:
+        (DOCS / "tmdb-logo.svg").unlink(missing_ok=True)
+    else:
+        shutil.copyfile(LOGO, DOCS / "tmdb-logo.svg")
+    write_posters(ads)
+    subprocess.run([sys.executable, str(ROOT / "tools" / "build_lists.py")], check=True)
+    left = problems()
+    if left:
+        sys.exit("still wrong:\n  " + "\n  ".join(left))
+    print("Every page is in line with the setting: " + ("ads are on, free pictures only." if ads else "no ads, TMDB posters with credit."))
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--check"]:
+        found = problems()
+        print("\n".join(found) or "Every page matches the setting in docs/config.js.")
+        sys.exit(bool(found))
+    if sys.argv[1:]:
+        sys.exit(__doc__)
+    apply()

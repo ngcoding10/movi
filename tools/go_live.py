@@ -1,32 +1,37 @@
 #!/usr/bin/env python3
-"""Put the site on its own domain and switch on Google AdSense, in one command.
+"""Put the site on its own domain, verify it with Google Search Console and switch on Google AdSense.
 
-    python3 tools/go_live.py --domain example.com                          # move to the domain
-    python3 tools/go_live.py --adsense ca-pub-1234567890123456             # switch ads on
-    python3 tools/go_live.py --slot NAME=1234567890                         # one ad unit per ad space
-    python3 tools/go_live.py --domain example.com --adsense ca-pub-...      # all at once
+    python3 tools/go_live.py --google-verify CODE                  # prove to Google Search Console that the site is yours
+    python3 tools/go_live.py --domain example.com                  # move to the domain
+    python3 tools/go_live.py --adsense ca-pub-1234567890123456     # switch ads on (and everything from TMDB off)
+    python3 tools/go_live.py --slot default=1234567890             # an ad unit for the ad spaces
+    python3 tools/go_live.py --adsense off                         # no ads again (and TMDB posters back)
 
+--google-verify  puts Google's <meta name="google-site-verification"> tag on the home page, where Search Console looks
+           for it. Paste the code or the whole tag Google shows under "HTML tag".
 --domain   writes the CNAME file GitHub Pages reads, and replaces the current address (taken from the
            Sitemap line of robots.txt) in canonical links, Open Graph tags, the sitemap, robots.txt and the
            page builders in tools/, so a rebuild keeps the new address.
---adsense  writes ads.txt, puts the publisher ID in the ads loader, and adds the
-           <meta name="google-adsense-account"> tag AdSense checks for on the home page.
---slot     sets the ad unit ID (AdSense > Ads > By ad unit > Display ads) for one named ad space.
-           NAME is the space's data-ad-slot / data-slot value, or "default" for every space without its own.
-           With no unit IDs at all, the spaces stay hidden and Auto ads (switched on in AdSense) place the ads.
+--adsense  sets the publisher ID in docs/config.js, writes ads.txt and the <meta name="google-adsense-account"> tag
+           AdSense checks for, and brings every page in line (tools/site_mode.py): with ads on, nothing on the site
+           may come from TMDB, so posters become free pictures and posters drawn by Movi.
+--slot     sets an ad unit ID (AdSense > Ads > By ad unit > Display ads). The spaces on the list pages all use the
+           name "default". With no unit ID they stay hidden and Auto ads (switched on in AdSense) place the ads.
 
-Every step can be run again: it replaces what an earlier run wrote.
+Every step can be run again: it replaces what an earlier run wrote. Commit and push afterwards.
 """
 import argparse
 import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import site_mode  # noqa: E402
+
 # --- per-site settings -------------------------------------------------------------------------------
 SITE_DIR = 'docs'                   # folder GitHub Pages publishes, relative to the repo root
-ADS_JS = 'analytics.js'             # file (inside SITE_DIR) that holds ADSENSE_CLIENT and AD_SLOTS
+CONFIG_JS = 'config.js'             # file (inside SITE_DIR) with the line `adsense: { client: "", slots: {} },`
 ABS_PATH_FILES = []                 # pages (inside SITE_DIR) with root-relative links like /name/...
-AFTER = None                        # optional: a function run at the end
 # -------------------------------------------------------------------------------------------------------
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -84,63 +89,93 @@ def set_domain(domain):
     print(f'address moved from {old} to {new}')
 
 
-def set_adsense(pub):
-    if not re.fullmatch(r'ca-pub-\d{10,20}', pub):
-        sys.exit(f'publisher ID should look like ca-pub-1234567890123456, not {pub}')
-    write(os.path.join(SITE, 'ads.txt'), f'google.com, {pub[3:]}, DIRECT, f08c47fec0942fa0\n')
-    js = os.path.join(SITE, ADS_JS)
-    text = read(js)
-    out = re.sub(r"var ADSENSE_CLIENT = '[^']*';", f"var ADSENSE_CLIENT = '{pub}';", text)
-    if out == text and pub not in text:
-        sys.exit(f'{ADS_JS} has no ADSENSE_CLIENT line')
+ADS_LINE = re.compile(r'adsense: \{ client: "([^"]*)", slots: \{([^}]*)\} \}')
+
+
+def config():
+    """(text of config.js, publisher ID, {space: unit})"""
+    text = read(os.path.join(SITE, CONFIG_JS))
+    m = ADS_LINE.search(text)
+    if not m:
+        sys.exit(f'{CONFIG_JS} has no line like: adsense: {{ client: "", slots: {{}} }},')
+    return text, m[1], dict(re.findall(r'"([\w-]+)": "(\d+)"', m[2]))
+
+
+def set_config(client=None, slots=None):
+    text, old_client, old_slots = config()
+    client = old_client if client is None else client
+    units = ', '.join(f'"{k}": "{v}"' for k, v in (old_slots if slots is None else slots).items())
+    line = f'adsense: {{ client: "{client}", slots: {{{" " + units + " " if units else ""}}} }}'
+    out = ADS_LINE.sub(lambda m: line, text)
     if out != text:
-        write(js, out)
+        write(os.path.join(SITE, CONFIG_JS), out)
+
+
+def set_meta(name, content):
+    """Put <meta name content> on the home page, or take it away when content is empty."""
     home = os.path.join(SITE, 'index.html')
     text = read(home)
-    tag = f'<meta name="google-adsense-account" content="{pub}">'
-    if 'name="google-adsense-account"' in text:
-        out = re.sub(r'<meta name="google-adsense-account" content="[^"]*">', tag, text)
-    else:
-        out = re.sub(r'(\n(\s*)<meta name="viewport"[^>]*>)', lambda m: m.group(1) + '\n' + m.group(2) + tag, text, count=1)
-    if out == text and tag not in text:
-        sys.exit('could not find the viewport tag in index.html to put the AdSense tag after')
+    out = re.sub(rf'[ \t]*<meta name="{name}" content="[^"]*">\n', '', text)
+    if content:
+        out, n = re.subn(r'(\n(\s*)<meta name="viewport"[^>]*>\n)', lambda m: f'{m[1]}{m[2]}<meta name="{name}" content="{content}">\n', out, count=1)
+        if not n:
+            sys.exit(f'could not find the viewport tag in index.html to put the {name} tag after')
     if out != text:
         write(home, out)
 
 
+def set_verification(code):
+    m = re.search(r'content=["\']([^"\']+)["\']', code)
+    code = (m[1] if m else code).strip().removeprefix('google-site-verification=')
+    if not re.fullmatch(r'[\w-]{20,100}', code, re.ASCII):
+        sys.exit(f'that does not look like a Search Console code (about 43 letters, digits, - and _): {code}')
+    set_meta('google-site-verification', code)
+
+
+def set_adsense(pub):
+    if pub == 'off':
+        set_config(client='')
+        set_meta('google-adsense-account', '')
+        if os.path.exists(os.path.join(SITE, 'ads.txt')):
+            os.remove(os.path.join(SITE, 'ads.txt'))
+            print('removed', os.path.join(SITE_DIR, 'ads.txt'))
+    else:
+        if not re.fullmatch(r'ca-pub-\d{10,20}', pub):
+            sys.exit(f'publisher ID should look like ca-pub-1234567890123456, not {pub}')
+        set_config(client=pub)
+        set_meta('google-adsense-account', pub)
+        write(os.path.join(SITE, 'ads.txt'), f'google.com, {pub[3:]}, DIRECT, f08c47fec0942fa0\n')
+    site_mode.apply()
+
+
 def set_slots(pairs):
-    js = os.path.join(SITE, ADS_JS)
-    text = read(js)
-    m = re.search(r'var AD_SLOTS = \{([^}]*)\};', text)
-    if not m:
-        sys.exit(f'{ADS_JS} has no AD_SLOTS line')
-    slots = dict(re.findall(r"'([\w-]+)': '(\d+)'", m.group(1)))
+    slots = config()[2]
     for pair in pairs:
         name, _, unit = pair.partition('=')
         if not re.fullmatch(r'[\w-]+', name) or not re.fullmatch(r'\d{6,}', unit):
             sys.exit(f'--slot wants NAME=ADUNITID, for example default=1234567890, not {pair}')
         slots[name] = unit
-    body = ', '.join(f"'{k}': '{v}'" for k, v in slots.items())
-    write(js, text[:m.start()] + f'var AD_SLOTS = {{{body}}};' + text[m.end():])
+    set_config(slots=slots)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--google-verify', metavar='CODE')
     ap.add_argument('--domain')
     ap.add_argument('--adsense')
     ap.add_argument('--slot', action='append', default=[])
     a = ap.parse_args()
-    if not (a.domain or a.adsense or a.slot):
+    if not (a.google_verify or a.domain or a.adsense or a.slot):
         ap.print_help()
         return 2
+    if a.google_verify:
+        set_verification(a.google_verify)
     if a.domain:
         set_domain(a.domain)
     if a.adsense:
         set_adsense(a.adsense)
     if a.slot:
         set_slots(a.slot)
-    if AFTER:
-        AFTER()
     return 0
 
 
