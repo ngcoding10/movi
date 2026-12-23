@@ -354,7 +354,7 @@ def main():
     pages["index.html"] = index_page(lists)
     # An honest date for search engines: the day the page last changed, which is today only if it changes now. Turning
     # posters over to free pictures (or back) is no change to what a page says.
-    says = lambda text: re.sub(r"<head>.*?</head>|<footer.*?</footer>|<(?:img|span) class=\"pst.*?>|<p class=\"pic\">.*?</p>", "", text, flags=re.S)
+    says = lambda text: re.sub(r"<head>.*?</head>|<footer.*?</footer>|<img class=\"pst.*?>|<span class=\"pst.*?</span>|<p class=\"pic\">.*?</p>", "", text, flags=re.S)
     old_map = (OUT / "sitemap.xml").read_text(encoding="utf-8") if (OUT / "sitemap.xml").exists() else ""
     dates = {u.rsplit("/", 1)[1] or "index.html": d for u, d in re.findall(r"<loc>([^<]*)</loc><lastmod>([^<]*)</lastmod>", old_map)}
     today = date.today().isoformat()

@@ -8,7 +8,7 @@
 .tp > div { position: absolute; left: 0; right: 0; bottom: 0; height: 36.6%; box-sizing: border-box; padding: 5cqw 7cqw 6cqw; display: flex; flex-direction: column; justify-content: space-between; }
 .tp b { font-weight: 700; font-size: calc(var(--tp) * .5cqw); line-height: 1.06; letter-spacing: -.022em; color: inherit; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; margin-top: -.08em; padding-bottom: .1em; }
 .tp b span { white-space: nowrap; }
-.tp small { flex: none; font-size: max(6.4cqw, 9px); font-weight: 500; line-height: 1; margin: 0; opacity: .82; font-variant-numeric: tabular-nums; color: inherit; }
+.tp small { flex: none; font-size: max(6.4cqw, 9px); font-weight: 500; line-height: 1; margin: 0; font-variant-numeric: tabular-nums; color: inherit; }
 .tp > u { display: none; }
 .tp-retro b { font-family: "Movi Retro", Poppins, sans-serif; font-weight: 400; letter-spacing: 0; }
 /* Silent films: a title card, centred inside a double rule. */
