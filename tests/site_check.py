@@ -68,9 +68,9 @@ class Page(HTMLParser):
 
 
 def main():
-    files = sorted([*DOCS.glob("*.html"), *(DOCS / "lists").glob("*.html")])
+    files = sorted([*DOCS.glob("*.html"), *(DOCS / "lists").glob("*.html"), *(DOCS / "guides").glob("*.html")])
     pages = {p: Page(p.read_text(encoding="utf-8")) for p in files}
-    url_of = lambda p: SITE_URL + ("" if p == DOCS / "index.html" else "lists/" if p == DOCS / "lists" / "index.html" else p.relative_to(DOCS).as_posix())
+    url_of = lambda p: SITE_URL + ("" if p == DOCS / "index.html" else f"{p.parent.name}/" if p in (DOCS / "lists" / "index.html", DOCS / "guides" / "index.html") else p.relative_to(DOCS).as_posix())
 
     # links
     bad = []
@@ -115,9 +115,14 @@ def main():
     ok(sorted(urls) == sorted(url_of(p) for p in index), "the sitemaps list exactly the pages meant for search engines", str(set(urls) ^ {url_of(p) for p in index}))
     ld = [json.loads(x) for g in pages.values() for x in g.ld]
     ok(len(ld) >= len(list((DOCS / "lists").glob("*.html"))), f"structured data reads as JSON ({len(ld)} pages)")
-    text = {p: re.sub(r"<[^>]+>", " ", re.sub(r"<(script|style).*?</\1>", "", p.read_text(encoding="utf-8"), flags=re.S)) for p in (DOCS / "lists").glob("*.html")}
-    thin = [p.name for p, t in text.items() if p.name != "index.html" and len(html.unescape(t).split()) < 300]
-    ok(not thin, "no list page has fewer than 300 words", str(thin))
+    text = {p: re.sub(r"<[^>]+>", " ", re.sub(r"<(script|style).*?</\1>", "", p.read_text(encoding="utf-8"), flags=re.S)) for p in pages}
+    thin = [p.name for p, t in text.items() if p.parent != DOCS and p.name != "index.html" and len(html.unescape(t).split()) < 500]
+    ok(not thin, "no list page or guide has fewer than 500 words", str(thin))
+    borrowed = [p.name for p, t in text.items() if "Text from Wikipedia" in t]
+    ok(not borrowed, "every film on a list page has a note of Movi's own (tools/film_notes.txt)", str(borrowed))
+    menu = lambda t: re.search(r'<nav[^>]*aria-label="Site"[^>]*>(.*?)</nav>', t, re.S)
+    lost = [p.name for p in pages if p.name not in ("404.html",) and p != DOCS / "index.html" and not ((m := menu(p.read_text(encoding="utf-8"))) and all(x in m[1] for x in ("lists/", "guides/", "about.html", "contact.html")))]
+    ok(not lost, "every page has the menu", str(lost))
 
     # the film files
     ids = (ROOT / "tools" / "film_ids.txt").read_text().split()

@@ -14,7 +14,7 @@ import sys
 SITE_URL = "https://ngcoding10.github.io/movi/"
 
 DOCS = pathlib.Path(__file__).resolve().parent.parent / "docs"
-FILES = ["*.html", "robots.txt", "sitemap.xml", "lists/*.html", "lists/sitemap.xml"]
+FILES = ["*.html", "robots.txt", "sitemap.xml", "lists/*.html", "lists/sitemap.xml", "guides/*.html", "guides/sitemap.xml"]
 
 
 def main():

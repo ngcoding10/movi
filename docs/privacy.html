@@ -7,12 +7,12 @@
   <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Privacy policy · Movi</title>
-  <meta name="description" content="What Movi collects, how it's used, and your choices.">
+  <meta name="description" content="What Movi collects, who can see it, which cookies and services are used, how Google ads will work, and how to download or delete your data.">
   <link rel="canonical" href="https://ngcoding10.github.io/movi/privacy.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Movi">
   <meta property="og:title" content="Movi privacy policy">
-  <meta property="og:description" content="What Movi collects, how it's used, and your choices.">
+  <meta property="og:description" content="What Movi collects, who can see it, which cookies and services are used, how Google ads will work, and how to download or delete your data.">
   <meta property="og:url" content="https://ngcoding10.github.io/movi/privacy.html">
   <meta property="og:image" content="https://ngcoding10.github.io/movi/og-image.jpg">
   <meta property="og:image:width" content="1200">
@@ -21,30 +21,37 @@
   <meta name="theme-color" content="#161616">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preload" href="fonts/poppins-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/poppins-600-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts/fonts.css">
   <script src="analytics.js" defer></script>
   <style>
     :root { --bg: #161616; --card: #222; --text: #f2f0ee; --text-2: #d8d5d2; --muted: #a8a5a2; --line: rgba(255,255,255,.07); --accent: #d63a3f; --accent-lt: #ff8589; }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--text-2); font: 16px/1.65 Poppins, system-ui, -apple-system, sans-serif; }
-    .wrap { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 12px 20px 64px; }
     .logo { font-family: Righteous, Poppins, sans-serif; font-size: 28px; line-height: 1; text-decoration: none; background: linear-gradient(120deg, var(--accent-lt), var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-    h1 { color: var(--text); font-size: clamp(28px, 6vw, 36px); line-height: 1.2; letter-spacing: -.015em; margin: 32px 0 4px; }
+    h1 { color: var(--text); font-size: clamp(28px, 6vw, 36px); line-height: 1.2; letter-spacing: -.015em; margin: 20px 0 4px; }
     h2 { color: var(--text); font-size: 19px; letter-spacing: -.01em; margin: 36px 0 8px; }
     .updated { color: var(--muted); font-size: 14px; margin: 0 0 24px; }
     .lead { background: var(--card); border-radius: 16px; padding: 16px 20px; color: var(--text); }
     a { color: var(--accent-lt); }
     ul { padding-left: 22px; } li { margin: 4px 0; }
     b { color: var(--text); font-weight: 600; }
-    footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px 20px; }
+    footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 0 20px; }
+    .top { max-width: 720px; margin: 0 auto; padding: 20px 20px 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 20px; }
+    .top nav { display: flex; flex-wrap: wrap; gap: 0 20px; }
+    .top nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); text-decoration: none; font-weight: 500; font-size: 14px; }
+    .top nav a:hover, .top nav a[aria-current] { color: var(--text); }
+    footer a { display: inline-flex; align-items: center; min-height: 44px; }
   </style>
 </head>
 <body>
+<header class="top"><a class="logo" href="./">movi</a><nav aria-label="Site"><a href="lists/">Movie lists</a><a href="guides/">Guides</a><a href="about.html">About</a><a href="contact.html">Contact</a></nav></header>
 <main class="wrap">
-  <a class="logo" href="./">movi</a>
   <h1>Privacy policy</h1>
-  <p class="updated">Last updated December 23, 2026</p>
-  <p class="lead">Movi is a free app for ranking the movies you've seen and sharing them with friends. We collect what the app needs to work and never sell your information. <!-- mode:adlead -->Movi shows no ads at the moment.<!-- /mode --></p>
+  <p class="updated">Last updated December 24, 2026</p>
+  <p class="lead">Movi is a free app for ranking the movies you've seen and sharing them with friends. We collect what the app needs to work and never sell your information. <!-- mode:adlead -->Movi shows no ads at the moment. We plan to add Google ads to the reading pages later, and this page explains the cookies that come with them.<!-- /mode --></p>
 
   <h2>Who this covers</h2>
   <p>This policy covers Movi at <a href="https://ngcoding10.github.io/movi/">ngcoding10.github.io/movi</a>. "We" means the person who runs Movi.</p>
@@ -82,12 +89,28 @@
   </ul>
   <p>We may share information if the law requires it.</p>
 
-  <h2>Advertising and cookies</h2>
-  <!-- mode:ads --><p>Movi shows no ads at the moment and sets no advertising cookies. If that changes, this page will explain it from the day it does.</p>
-  <p>Movi stores a few settings in your browser (see "What we collect") and Firebase keeps you signed in. These are needed for the app to work.</p><!-- /mode -->
+  <h2>Cookies and browser storage</h2>
+  <ul>
+    <li><b>Needed for the app:</b> Movi stores the settings listed under "What we collect" in your browser, and Firebase stores your sign-in there so that you stay signed in.</li>
+    <li><b>Security:</b> when you start using the app, Google's reCAPTCHA checks that you're a person and not a bot. It sets a cookie from Google. The movie lists, the guides and pages like this one don't use it.</li>
+    <li><b>Statistics:</b> Google Analytics sets cookies, but only while we have it switched on.</li>
+    <li><b>Advertising:</b> see the next section.</li>
+  </ul>
+  <p>You can delete or block cookies in your browser's settings. The lists and guides still work without them, but you can't stay signed in.</p>
+
+  <h2>Advertising</h2>
+  <!-- mode:ads --><p><b>Today:</b> Movi shows no ads and sets no advertising cookies.</p>
+  <p><b>Later:</b> Movi is free, and we plan to pay for it with ads from <b>Google AdSense</b> on pages you read, such as the movie lists. We will change this page on the day they start. This is what will apply then:</p>
+  <ul>
+    <li>Third-party vendors, including Google, use cookies to serve ads based on your earlier visits to this website or other websites.</li>
+    <li>Google's use of advertising cookies enables it and its partners to serve ads to you based on your visits to Movi and other sites on the internet.</li>
+    <li>You can opt out of personalized advertising in Google's <a href="https://www.google.com/settings/ads">Ads Settings</a>, or opt out of some third-party vendors' use of cookies at <a href="https://www.aboutads.info/choices/">aboutads.info</a>.</li>
+    <li>You can read <a href="https://policies.google.com/technologies/partner-sites">how Google uses information from sites or apps that use its services</a>.</li>
+    <li>We don't give Google your name, email address, rankings or notes for advertising.</li>
+  </ul><!-- /mode -->
 
   <h2>Visitors in the EEA, the UK and Switzerland</h2>
-  <p><!-- mode:eea -->If you visit from the European Economic Area, the United Kingdom or Switzerland, analytics cookies stay off for you, and there are no advertising cookies. We rely on running the service you asked for (our contract with you) for your account data.<!-- /mode --> You can ask us for a copy of your data, to correct or delete it, or to object to how we use it, and you can complain to your local data protection authority.</p>
+  <p><!-- mode:eea -->If you visit from the European Economic Area, the United Kingdom or Switzerland, analytics cookies stay off for you, and there are no advertising cookies. If we add ads, advertising cookies will stay off for you too until you agree to them in a consent message. We rely on running the service you asked for (our contract with you) for your account data.<!-- /mode --> You can ask us for a copy of your data, to correct or delete it, or to object to how we use it, and you can complain to your local data protection authority.</p>
 
   <h2>How long we keep it</h2>
   <p>We keep your data while you have an account. When you delete your Movi data, your profile, rankings, notes, lists, posts, comments, likes, follows, recommendations and notifications are deleted. Your sign-in and username are deleted too, unless you also use them for another of our apps. Site-wide film averages are recalculated about once an hour, so your scores can count toward them for up to an hour after you delete.</p>
@@ -110,7 +133,7 @@
 
   <h2>Contact</h2>
   <p>Questions or requests about your data? See the <a href="contact.html">contact page</a>.</p>
-  <footer><a href="./">Back to Movi</a><a href="about.html">About</a><a href="contact.html">Contact</a><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms of service</a></footer>
+  <footer><a href="./">Back to Movi</a><a href="lists/">Movie lists</a><a href="guides/">Guides</a><a href="about.html">About</a><a href="contact.html">Contact</a><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms of service</a></footer>
 </main>
 </body>
 </html>

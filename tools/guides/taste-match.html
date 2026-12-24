@@ -1,0 +1,44 @@
+title: How taste match and predicted scores work
+desc: What a 78% taste match really means, how Movi guesses your score for a film you haven't seen, and when you shouldn't trust the guess. With the sums.
+card: What the percentage means, how predictions are made, and when to ignore them.
+date: 2026-12-24
+films: 4, 63, 110
+lead: Movi shows two numbers that aren't your own: how well your taste matches a friend's, and what score you'd probably give a film you haven't seen. Both are simple sums. Here they are.
+---
+<h2>Taste match</h2>
+<p>Movi looks at the films you've both ranked and measures how far apart your scores are on average. Each full point of difference costs 11 percent.</p>
+<table>
+<caption>An example with four shared films</caption>
+<tr><th>Film</th><th class="n">You</th><th class="n">Friend</th><th class="n">Apart</th></tr>
+<tr><td>Toy Story</td><td class="n">9.2</td><td class="n">8.4</td><td class="n">0.8</td></tr>
+<tr><td>Titanic</td><td class="n">4.1</td><td class="n">8.1</td><td class="n">4.0</td></tr>
+<tr><td>Jaws</td><td class="n">8.8</td><td class="n">9.6</td><td class="n">0.8</td></tr>
+<tr><td>Dune</td><td class="n">7.0</td><td class="n">4.6</td><td class="n">2.4</td></tr>
+<tr><td><b>Average</b></td><td></td><td></td><td class="n"><b>2.0</b></td></tr>
+</table>
+<p>Two points apart on average, times 11, is 22. So the match is 100 minus 22, or 78%.</p>
+<p>You need at least three films in common before Movi shows a match at all. Even then, treat a match built on three films as a first impression. One disagreement about Titanic can move it by fifteen points. With thirty shared films it means something.</p>
+<ul>
+<li><b>Above 85%:</b> you agree on nearly everything. Good for finding films, a bit dull for arguing.</li>
+<li><b>Around 70%:</b> normal for friends. Look at the films you disagree on, they're the interesting part.</li>
+<li><b>Below 50%:</b> your scores are more than four and a half points apart on average. When this person hates a film, that may be a recommendation.</li>
+</ul>
+
+<h2>Predicted scores</h2>
+<p>When you open a film you haven't ranked, Movi looks for people you follow who have. It averages their scores, but not equally. The closer someone's taste is to yours, the more they count, and the weight falls quickly: a friend with a 90% match counts almost three times as much as one with 50%.</p>
+<table>
+<caption>Two friends have ranked a film you haven't seen</caption>
+<tr><th>Friend</th><th class="n">Match</th><th class="n">Weight</th><th class="n">Their score</th></tr>
+<tr><td>First</td><td class="n">90%</td><td class="n">0.86</td><td class="n">8.0</td></tr>
+<tr><td>Second</td><td class="n">50%</td><td class="n">0.30</td><td class="n">4.0</td></tr>
+</table>
+<p>A plain average would be 6.0. Weighted by taste it's 7.0, because the friend who usually agrees with you liked it. The weight is the match squared, plus a small amount so that nobody counts for nothing. Friends you share too few films with count as a 60% match.</p>
+<p>If only one or two friends have ranked the film and other members have too, the average of all members is mixed in, at 30 percent. If none of your friends have seen it, you see that average alone. If nobody has ranked it, Movi shows no score instead of making one up.</p>
+
+<h2>When to ignore the number</h2>
+<ul>
+<li><b>Your list is short.</b> With a handful of films your own scores still jump around, and everything built on them does too.</li>
+<li><b>It's an unusual film.</b> Averages are good at films most people find fine. They're bad at films people love or hate.</li>
+<li><b>You already want to see it.</b> A prediction is there for when you can't decide. It's not a reason to skip something you're curious about.</li>
+</ul>
+<p>The best way to improve both numbers is to rank more films you have strong feelings about, high or low. The method behind your own scores is in <a href="how-movi-ranks.html">how Movi turns picks into scores</a>.</p>

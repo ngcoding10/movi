@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How Movi turns your picks into scores · Movi</title>
+  <meta name="description" content="The full method behind Movi&#x27;s 0 to 10 scores, with a worked example: three groups, a handful of picks per film, and what happens when you add a new favorite.">
+  <link rel="canonical" href="https://ngcoding10.github.io/movi/guides/how-movi-ranks.html">
+  <meta name="theme-color" content="#121214">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Movi">
+  <meta property="og:title" content="How Movi turns your picks into scores · Movi">
+  <meta property="og:description" content="The full method behind Movi&#x27;s 0 to 10 scores, with a worked example: three groups, a handful of picks per film, and what happens when you add a new favorite.">
+  <meta property="og:url" content="https://ngcoding10.github.io/movi/guides/how-movi-ranks.html">
+  <meta property="og:image" content="https://ngcoding10.github.io/movi/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://image.tmdb.org">
+  <link rel="preload" href="../fonts/poppins-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../fonts/fonts.css">
+  <link rel="stylesheet" href="../lists/lists.css">
+  <link rel="stylesheet" href="../title-poster.css">
+  <script src="../config.js" defer></script>
+  <script src="../analytics.js" defer></script>
+  <script src="../lists/lists.js" type="module"></script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Movi","item":"https://ngcoding10.github.io/movi/"},{"@type":"ListItem","position":2,"name":"Guides","item":"https://ngcoding10.github.io/movi/guides/"},{"@type":"ListItem","position":3,"name":"How Movi turns your picks into scores","item":"https://ngcoding10.github.io/movi/guides/how-movi-ranks.html"}]},{"@type":"Article","headline":"How Movi turns your picks into scores","description":"The full method behind Movi's 0 to 10 scores, with a worked example: three groups, a handful of picks per film, and what happens when you add a new favorite.","datePublished":"2026-12-24","dateModified":"2026-12-24","image":"https://ngcoding10.github.io/movi/og-image.jpg","author":{"@type":"Organization","name":"Movi","url":"https://ngcoding10.github.io/movi/"},"publisher":{"@type":"Organization","name":"Movi","url":"https://ngcoding10.github.io/movi/"},"mainEntityOfPage":"https://ngcoding10.github.io/movi/guides/how-movi-ranks.html"}]}</script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="lh">
+    <a class="logo" href="../">movi</a>
+    <nav aria-label="Site"><a href="../lists/">Movie lists</a><a href="../guides/" class="on">Guides</a><a href="../about.html">About</a><a href="../contact.html">Contact</a></nav>
+    <a class="btn primary" href="../#/welcome">Start ranking</a>
+  </header>
+  <main id="main" class="wrap guide">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Movi</a><span aria-hidden="true">/</span><a href="./">Guides</a><span aria-hidden="true">/</span><span aria-current="page">How Movi turns your picks into scores</span></nav>
+    <h1>How Movi turns your picks into scores</h1>
+    <p class="lead">Movi never asks you for a number. You say how a film felt and choose between pairs, and the numbers come out at the end. This is exactly how that works.</p>
+    <p class="by">Written for Movi · <time datetime="2026-12-24">December 24, 2026</time> · 2 minute read</p>
+    <article class="prose">
+<h2>Step one: three groups</h2>
+<p>After you choose a film, Movi asks how it felt: I loved it, It was fine, or Didn't like it. That answer matters more than anything else you do, because each group has its own part of the scale and a film can't leave it.</p>
+<table>
+<caption>The part of the scale each group covers</caption>
+<tr><th>Your answer</th><th class="n">Lowest score</th><th class="n">Highest score</th></tr>
+<tr><td>I loved it</td><td class="n">6.8</td><td class="n">10</td></tr>
+<tr><td>It was fine</td><td class="n">3.4</td><td class="n">6.7</td></tr>
+<tr><td>Didn't like it</td><td class="n">0</td><td class="n">3.3</td></tr>
+</table>
+<p>So a film you called fine can never end up above a film you loved, however many pairs it wins.</p>
+
+<h2>Step two: a few pairs</h2>
+<p>Next, Movi puts the new film beside the one in the middle of that group and asks which you liked more. Your answer rules out half the group. Then it asks about the middle of what is left, and so on until there is only one place the film can go.</p>
+<p>Halving is quick, which is why long lists don't take much longer than short ones.</p>
+<table>
+<caption>The most picks a new film can need</caption>
+<tr><th class="n">Films already in the group</th><th class="n">Picks</th></tr>
+<tr><td class="n">3</td><td class="n">2</td></tr>
+<tr><td class="n">7</td><td class="n">3</td></tr>
+<tr><td class="n">15</td><td class="n">4</td></tr>
+<tr><td class="n">31</td><td class="n">5</td></tr>
+<tr><td class="n">100</td><td class="n">7</td></tr>
+<tr><td class="n">500</td><td class="n">9</td></tr>
+</table>
+<p>If you really can't decide, press Too close to call. The new film goes directly below the one it was up against. If you tapped the wrong poster, Back undoes the last pick.</p>
+
+<h2>Step three: places become scores</h2>
+<p>Inside a group, scores are spread evenly from top to bottom. The best film you loved gets 10, the last one gets 6.8, and the rest are spaced between them. Say you have loved five films:</p>
+<table>
+<caption>Five loved films, before and after a new number one</caption>
+<tr><th>Place</th><th class="n">With five films</th><th class="n">With six films</th></tr>
+<tr><td>1</td><td class="n">10</td><td class="n">10</td></tr>
+<tr><td>2</td><td class="n">9.2</td><td class="n">9.4</td></tr>
+<tr><td>3</td><td class="n">8.4</td><td class="n">8.7</td></tr>
+<tr><td>4</td><td class="n">7.6</td><td class="n">8.1</td></tr>
+<tr><td>5</td><td class="n">6.8</td><td class="n">7.4</td></tr>
+<tr><td>6</td><td class="n"></td><td class="n">6.8</td></tr>
+</table>
+<p>Put a new favorite on top and the old number one moves to second place, from 10 to 9.4. You didn't change your mind about it. You found something you like even more, and the list shows it.</p>
+<p>A group with a single film in it is a special case. There is nothing to compare it with, so it sits three quarters of the way up: 9.2 for a loved film, 5.9 for a fine one, 2.5 for one you didn't like.</p>
+
+<h2>What the scores are good for</h2>
+<ul>
+<li><b>Your own order.</b> A score is only a place on your list written as a number. An 8 beats a 7.5 because you said so, one pair at a time.</li>
+<li><b>Comparing with friends.</b> Everyone's scores use the same scale, so they can be put next to each other. That is what <a href="taste-match.html">taste match</a> does.</li>
+</ul>
+
+<h2>What they are not good for</h2>
+<p>Early scores jump around. With two loved films, one has 10 and the other 6.8, and the gap says almost nothing. It settles after about ten films in a group.</p>
+<p>The score also can't tell you how far apart two neighbors are. Your first and second film might be nearly equal or worlds apart, and Movi gives them the same small step either way. If you want to remember why a film is where it is, write a note on it.</p>
+<p>Opinions change too. Rank a film again whenever you like and everything else moves to fit.</p>
+    </article>
+    <section class="cta">
+      <h2>Try it on your own films</h2>
+      <p>Pick which of two films you liked more, and Movi works out a 0–10 score for everything you've seen.</p>
+      <a class="btn primary" href="../#/welcome">Start ranking free</a>
+    </section>
+    <section class="related"><h2>More guides</h2><ul><li><a href="stars-or-ranking.html">Stars or ranking: which one gives you a better list?</a></li><li><a href="comparing-films.html">How to choose between two films that have nothing in common</a></li><li><a href="remember-every-film.html">How to remember every film you&#x27;ve ever seen</a></li><li><a href="movie-for-a-group.html">How to pick a movie for a group without an hour of scrolling</a></li><li><a href="taste-match.html">How taste match and predicted scores work</a></li><li><a href="are-films-getting-longer.html">Are films really getting longer? We counted</a></li><li><a href="what-433000-films-look-like.html">What 433,000 films look like</a></li></ul></section>
+  </main>
+  <footer class="lf">
+    <nav aria-label="Footer"><a href="../">Movi</a><a href="../lists/">Movie lists</a><a href="../guides/">Guides</a><a href="../about.html">About</a><a href="../contact.html">Contact</a><a href="../privacy.html">Privacy</a><a href="../terms.html">Terms</a></nav>
+    <p>The introductions, notes and guides are written for Movi. Film facts are from Wikidata, with some genres and casts from Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license noopener">CC BY-SA 4.0</a>). Posters are from TMDB, free files from Wikimedia Commons (credited next to them) or drawn by Movi. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+  </footer>
+</body>
+</html>

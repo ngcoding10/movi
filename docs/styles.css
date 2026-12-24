@@ -157,7 +157,8 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
     background: var(--bg-2);
     box-shadow: 0 -1px 0 rgba(255, 255, 255, .04);
   }
-  .guest .tabbar { display: none; }
+  .tabbar:empty { display: none; }
+  .guest .site-foot { padding-bottom: calc(var(--tabbar) + var(--space-6) + env(safe-area-inset-bottom)); }
   .tabbar a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--space-2) 2px; font-size: 11px; color: var(--muted); font-weight: 500; }
   .tabbar a.active { color: var(--accent-lt); }
   .tab-add { width: 52px; height: 52px; margin-top: -18px; border-radius: 50%; display: grid; place-items: center; color: var(--on-accent); background: var(--accent); box-shadow: 0 8px 22px rgba(229, 72, 77, .3); }
@@ -778,7 +779,7 @@ html:not(.js) .loading, .js:not(.hi) .boot, .hi .loading.first, .js .boot-note, 
 /* ---------- Toast ---------- */
 .toast { position: fixed; left: 50%; bottom: calc(var(--space-5) + env(safe-area-inset-bottom)); z-index: 60; translate: -50% 20px; opacity: 0; pointer-events: none; padding: 11px var(--space-4); border-radius: var(--radius-l); background: var(--card-3); color: var(--text); box-shadow: var(--shadow); font-weight: 500; font-size: var(--fs-md); transition: opacity .25s, translate .25s; max-width: calc(100vw - 32px); text-align: center; }
 .toast.show { opacity: 1; translate: -50% 0; }
-@media (max-width: 860px) { body:not(.guest) .toast { bottom: calc(var(--tabbar) + 18px + env(safe-area-inset-bottom)); } }
+@media (max-width: 860px) { .toast { bottom: calc(var(--tabbar) + 18px + env(safe-area-inset-bottom)); } }
 
 /* ---------- Motion ---------- */
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }

@@ -7,12 +7,12 @@
   <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>About Movi and film data credits</title>
-  <meta name="description" content="What Movi is, who runs it, and where its film information and pictures come from.">
+  <meta name="description" content="What Movi is, who runs it, how the movie lists and guides are made, and where the film information and pictures come from.">
   <link rel="canonical" href="https://ngcoding10.github.io/movi/about.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Movi">
   <meta property="og:title" content="About Movi">
-  <meta property="og:description" content="What Movi is, who runs it, and where its film information and pictures come from.">
+  <meta property="og:description" content="What Movi is, who runs it, how the movie lists and guides are made, and where the film information and pictures come from.">
   <meta property="og:url" content="https://ngcoding10.github.io/movi/about.html">
   <meta property="og:image" content="https://ngcoding10.github.io/movi/og-image.jpg">
   <meta property="og:image:width" content="1200">
@@ -21,35 +21,54 @@
   <meta name="theme-color" content="#161616">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preload" href="fonts/poppins-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/poppins-600-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts/fonts.css">
   <script src="analytics.js" defer></script>
   <style>
     :root { --bg: #161616; --card: #222; --text: #f2f0ee; --text-2: #d8d5d2; --muted: #a8a5a2; --line: rgba(255,255,255,.07); --accent: #d63a3f; --accent-lt: #ff8589; }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--text-2); font: 16px/1.65 Poppins, system-ui, -apple-system, sans-serif; }
-    .wrap { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 12px 20px 64px; }
     .logo { font-family: Righteous, Poppins, sans-serif; font-size: 28px; line-height: 1; text-decoration: none; background: linear-gradient(120deg, var(--accent-lt), var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-    h1 { color: var(--text); font-size: clamp(28px, 6vw, 36px); line-height: 1.2; letter-spacing: -.015em; margin: 32px 0 4px; }
+    h1 { color: var(--text); font-size: clamp(28px, 6vw, 36px); line-height: 1.2; letter-spacing: -.015em; margin: 20px 0 4px; }
     h2 { color: var(--text); font-size: 19px; letter-spacing: -.01em; margin: 36px 0 8px; }
     .updated { color: var(--muted); font-size: 14px; margin: 0 0 24px; }
     .lead { background: var(--card); border-radius: 16px; padding: 16px 20px; color: var(--text); }
     a { color: var(--accent-lt); }
     ul { padding-left: 22px; } li { margin: 4px 0; }
     b { color: var(--text); font-weight: 600; }
-    footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px 20px; }
+    footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 0 20px; }
+    .top { max-width: 720px; margin: 0 auto; padding: 20px 20px 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 20px; }
+    .top nav { display: flex; flex-wrap: wrap; gap: 0 20px; }
+    .top nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); text-decoration: none; font-weight: 500; font-size: 14px; }
+    .top nav a:hover, .top nav a[aria-current] { color: var(--text); }
+    footer a { display: inline-flex; align-items: center; min-height: 44px; }
     .credit { display: flex; gap: 16px; align-items: center; background: var(--card); border-radius: 16px; padding: 16px 20px; }
     .credit img { flex: none; width: 120px; height: auto; }
     .credit p { margin: 0; }
   </style>
 </head>
 <body>
+<header class="top"><a class="logo" href="./">movi</a><nav aria-label="Site"><a href="lists/">Movie lists</a><a href="guides/">Guides</a><a href="about.html" aria-current="page">About</a><a href="contact.html">Contact</a></nav></header>
 <main class="wrap">
-  <a class="logo" href="./">movi</a>
   <h1>About Movi</h1>
   <p class="lead">Movi is a free app for ranking the movies you've seen. Instead of giving stars, you pick which of two films you liked more, and Movi turns your picks into 0–10 scores and a ranked list. You can follow friends, compare taste and find what to watch next.</p>
 
+  <h2>Why ranking and not stars</h2>
+  <p>A star rating asks you to invent a number, and the number means something different every year. Most people can't say whether a film is a 7 or an 8, but they know straight away which of two films they liked more. Movi only asks that second question and does the arithmetic itself. <a href="guides/how-movi-ranks.html">How the scores work</a> shows every step, and <a href="guides/stars-or-ranking.html">Stars or ranking</a> says where stars are the better choice.</p>
+
+  <h2>How the lists and guides are made</h2>
+  <ul>
+    <li><b>Which films are on a list</b> follows from the film data: year, genre or country, and how well known each film is. It isn't a judgement on quality, and every list says how it is ordered. Films that plainly don't belong are moved by hand.</li>
+    <li><b>The words</b> are written for Movi: the introduction to each list, the note on every film and the guides. A note says what kind of film it is and who it might suit, without giving away the ending.</li>
+    <li><b>Members' scores</b> appear on a list only when enough members have ranked a film. Until then the list says so. Movi never makes up scores or reviews.</li>
+    <li><b>Nobody pays</b> to be on a list or to move up on one.</li>
+    <li><b>Mistakes happen.</b> If something is wrong, <a href="contact.html">tell us</a> and we'll fix it.</li>
+  </ul>
+
   <h2>Who runs it</h2>
-  <p>Movi is a small independent project. It is free to use and may show ads to pay for itself. To get in touch, see the <a href="contact.html">contact page</a>.</p>
+  <p>Movi is a small independent project run by one person, not by a film studio or a streaming service. It is free to use and may show ads to pay for itself. To get in touch, see the <a href="contact.html">contact page</a>.</p>
 
   <h2>Film data and credits</h2>
   <!-- mode:credit --><div class="credit">
@@ -58,14 +77,14 @@
   </div><!-- /mode -->
   <ul>
     <li><b>Wikidata:</b> which films exist, and their titles, years, directors, countries, running times and many genres and cast lists, come from <a href="https://www.wikidata.org/" target="_blank" rel="noopener">Wikidata</a>, which anyone may use freely (CC0). Movi has more than <!-- films -->433,000<!-- /films --> films: every one we could find there, except adverts, music videos, newsreels, TV episodes and nearly all adult films. Wikidata is written by volunteers, so some films are missing and some entries are thin or wrong. If you know better, you can fix it there.</li>
-    <li><b>Wikipedia:</b> film descriptions, and the genres and cast of the older part of the catalogue, are adapted from Wikipedia articles, partly through the <a href="https://github.com/prust/wikipedia-movie-data" target="_blank" rel="noopener">Wikipedia movie data</a> collection. For lesser-known films, the description is read live from Wikipedia when you open the film. That text is available under the <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">Creative Commons Attribution-ShareAlike 4.0 licence</a>; Movi shortens and reformats it. Each film page links to its Wikipedia article, where the authors are listed.</li>
+    <li><b>Wikipedia:</b> the descriptions on film pages, and the genres and cast of the older part of the catalogue, are adapted from Wikipedia articles, partly through the <a href="https://github.com/prust/wikipedia-movie-data" target="_blank" rel="noopener">Wikipedia movie data</a> collection. For lesser-known films, the description is read live from Wikipedia when you open the film. That text is available under the <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">Creative Commons Attribution-ShareAlike 4.0 license</a>; Movi shortens and reformats it. Each film page links to its Wikipedia article, where the authors are listed.</li>
     <li><!-- mode:pictures --><b>Other pictures:</b> where TMDB has no poster, Movi shows a freely licensed or public-domain picture from <a href="https://commons.wikimedia.org/" target="_blank" rel="noopener">Wikimedia Commons</a>, with its author and licence on the film's page, or a poster drawn by Movi itself.<!-- /mode --></li>
     <li>Movie titles, posters and artwork belong to their respective owners. Scores and recommendations in Movi are opinions and estimates, not facts.</li>
   </ul>
 
   <h2>Fonts</h2>
   <p>Movi uses the Poppins and Righteous typefaces, under the <a href="https://openfontlicense.org/" target="_blank" rel="noopener">SIL Open Font License</a>.</p>
-  <footer><a href="./">Back to Movi</a><a href="about.html">About</a><a href="contact.html">Contact</a><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms of service</a></footer>
+  <footer><a href="./">Back to Movi</a><a href="lists/">Movie lists</a><a href="guides/">Guides</a><a href="about.html">About</a><a href="contact.html">Contact</a><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms of service</a></footer>
 </main>
 </body>
 </html>

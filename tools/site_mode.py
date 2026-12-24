@@ -8,7 +8,7 @@ TMDB lets a site show its posters free of charge only while the site is non-comm
 docs/config.js is empty, Movi shows TMDB posters with the credit TMDB asks for; as soon as a publisher ID is set,
 nothing may be loaded from TMDB, linked to it or credited to it, and the posters are free pictures from Wikimedia
 Commons or drawn by Movi. The app reads the setting itself (docs/js/films.js). The rest is done here: the marked parts
-of the HTML pages, the poster files, the TMDB logo and the list pages. tools/go_live.py runs this for you.
+of the HTML pages, the poster files, the TMDB logo, the list pages and the guides. tools/go_live.py runs this for you.
 """
 import json
 import re
@@ -31,8 +31,8 @@ PARTS = {
         '<link rel="preconnect" href="https://upload.wikimedia.org">',
     ),
     "foot": (
-        "Film data is from Wikidata and descriptions are from Wikipedia. Posters are from TMDB, Wikimedia Commons or drawn by Movi.",
-        "Film data is from Wikidata and descriptions are from Wikipedia. Pictures are from Wikimedia Commons, and posters are drawn by Movi.",
+        "Film data is from Wikidata and descriptions on film pages are from Wikipedia. Posters are from TMDB, Wikimedia Commons or drawn by Movi.",
+        "Film data is from Wikidata and descriptions on film pages are from Wikipedia. Pictures are from Wikimedia Commons, and posters are drawn by Movi.",
     ),
     "credit": (
         """<div class="credit">
@@ -54,22 +54,28 @@ PARTS = {
         "<b>Wikimedia Commons</b> serves the film pictures. Your browser loads them directly from there, so Wikimedia receives your IP address and browser type, as any site you load a picture from does.",
     ),
     "adlead": (
-        "Movi shows no ads at the moment.",
+        "Movi shows no ads at the moment. We plan to add Google ads to the reading pages later, and this page explains the cookies that come with them.",
         "Movi is paid for by advertising, so this page also explains the cookies that Google and its partners use to show and measure ads.",
     ),
     "ads": (
-        """<p>Movi shows no ads at the moment and sets no advertising cookies. If that changes, this page will explain it from the day it does.</p>
-  <p>Movi stores a few settings in your browser (see "What we collect") and Firebase keeps you signed in. These are needed for the app to work.</p>""",
-        """<p>Movi shows ads served by <b>Google AdSense</b> on its movie list pages. Third-party vendors, including Google, use cookies to serve ads based on your previous visits to this website and other websites. Google's use of advertising cookies, including the DoubleClick cookie, enables it and its partners to serve ads to you based on your visits to Movi and other sites on the internet.</p>
+        """<p><b>Today:</b> Movi shows no ads and sets no advertising cookies.</p>
+  <p><b>Later:</b> Movi is free, and we plan to pay for it with ads from <b>Google AdSense</b> on pages you read, such as the movie lists. We will change this page on the day they start. This is what will apply then:</p>
   <ul>
-    <li>You can opt out of personalised advertising in Google's <a href="https://www.google.com/settings/ads">Ads Settings</a>, or opt out of some third-party vendors' use of cookies at <a href="https://www.aboutads.info/choices/">aboutads.info</a>.</li>
+    <li>Third-party vendors, including Google, use cookies to serve ads based on your earlier visits to this website or other websites.</li>
+    <li>Google's use of advertising cookies enables it and its partners to serve ads to you based on your visits to Movi and other sites on the internet.</li>
+    <li>You can opt out of personalized advertising in Google's <a href="https://www.google.com/settings/ads">Ads Settings</a>, or opt out of some third-party vendors' use of cookies at <a href="https://www.aboutads.info/choices/">aboutads.info</a>.</li>
+    <li>You can read <a href="https://policies.google.com/technologies/partner-sites">how Google uses information from sites or apps that use its services</a>.</li>
+    <li>We don't give Google your name, email address, rankings or notes for advertising.</li>
+  </ul>""",
+        """<p>Movi shows ads served by <b>Google AdSense</b> on its movie list pages. We don't give Google your name, email address, rankings or notes for advertising. Third-party vendors, including Google, use cookies to serve ads based on your previous visits to this website and other websites. Google's use of advertising cookies, including the DoubleClick cookie, enables it and its partners to serve ads to you based on your visits to Movi and other sites on the internet.</p>
+  <ul>
+    <li>You can opt out of personalized advertising in Google's <a href="https://www.google.com/settings/ads">Ads Settings</a>, or opt out of some third-party vendors' use of cookies at <a href="https://www.aboutads.info/choices/">aboutads.info</a>.</li>
     <li>Learn <a href="https://policies.google.com/technologies/partner-sites">how Google uses information from sites or apps that use its services</a>.</li>
-    <li>Movi itself also stores a few settings in your browser (see "What we collect") and Firebase keeps you signed in. These are needed for the app to work.</li>
   </ul>""",
     ),
     "eea": (
-        "If you visit from the European Economic Area, the United Kingdom or Switzerland, analytics cookies stay off for you, and there are no advertising cookies. We rely on running the service you asked for (our contract with you) for your account data.",
-        "If you visit from the European Economic Area, the United Kingdom or Switzerland, advertising and analytics cookies stay off until you agree to them in the consent message shown on the site, and you can change your choice at any time from that message. Without consent, Google may still show non-personalised ads, which use cookies only for things like frequency capping, fraud prevention and aggregated reporting. We rely on your consent for advertising and analytics cookies, and on running the service you asked for (our contract with you) for your account data.",
+        "If you visit from the European Economic Area, the United Kingdom or Switzerland, analytics cookies stay off for you, and there are no advertising cookies. If we add ads, advertising cookies will stay off for you too until you agree to them in a consent message. We rely on running the service you asked for (our contract with you) for your account data.",
+        "If you visit from the European Economic Area, the United Kingdom or Switzerland, advertising and analytics cookies stay off until you agree to them in the consent message shown on the site, and you can change your choice at any time from that message. Without consent, Google may still show non-personalized ads, which use cookies only for things like frequency capping, fraud prevention and aggregated reporting. We rely on your consent for advertising and analytics cookies, and on running the service you asked for (our contract with you) for your account data.",
     ),
 }
 PART = re.compile(r"<!-- mode:(\w+) -->(.*?)<!-- /mode -->", re.S)
@@ -104,7 +110,7 @@ def problems():
     if (DOCS / "data" / "posters").is_dir() == ads:
         bad.append("data/posters is there" if ads else "data/posters is missing")
     if ads:
-        for p in [*pages(), *sorted((DOCS / "lists").glob("*.html"))]:
+        for p in [*pages(), *sorted((DOCS / "lists").glob("*.html")), *sorted((DOCS / "guides").glob("*.html"))]:
             if re.search(r"tmdb|themoviedb|wikipedia/en/", p.read_text(encoding="utf-8"), re.I):
                 bad.append(f"{p.relative_to(DOCS)} still mentions TMDB or uses a non-free picture")
     elif "image.tmdb.org" not in (DOCS / "lists" / "index.html").read_text(encoding="utf-8"):
@@ -137,7 +143,8 @@ def apply():
     else:
         shutil.copyfile(LOGO, DOCS / "tmdb-logo.svg")
     write_posters(ads)
-    subprocess.run([sys.executable, str(ROOT / "tools" / "build_lists.py")], check=True)
+    for script in ("build_lists.py", "build_guides.py"):
+        subprocess.run([sys.executable, str(ROOT / "tools" / script)], check=True)
     left = problems()
     if left:
         sys.exit("still wrong:\n  " + "\n  ".join(left))

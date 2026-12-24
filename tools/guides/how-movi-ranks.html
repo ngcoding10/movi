@@ -1,0 +1,58 @@
+title: How Movi turns your picks into scores
+desc: The full method behind Movi's 0 to 10 scores, with a worked example: three groups, a handful of picks per film, and what happens when you add a new favorite.
+card: The three groups, the picks and the arithmetic, with a worked example.
+date: 2026-12-24
+films: 0, 144, 10461
+lead: Movi never asks you for a number. You say how a film felt and choose between pairs, and the numbers come out at the end. This is exactly how that works.
+---
+<h2>Step one: three groups</h2>
+<p>After you choose a film, Movi asks how it felt: I loved it, It was fine, or Didn't like it. That answer matters more than anything else you do, because each group has its own part of the scale and a film can't leave it.</p>
+<table>
+<caption>The part of the scale each group covers</caption>
+<tr><th>Your answer</th><th class="n">Lowest score</th><th class="n">Highest score</th></tr>
+<tr><td>I loved it</td><td class="n">6.8</td><td class="n">10</td></tr>
+<tr><td>It was fine</td><td class="n">3.4</td><td class="n">6.7</td></tr>
+<tr><td>Didn't like it</td><td class="n">0</td><td class="n">3.3</td></tr>
+</table>
+<p>So a film you called fine can never end up above a film you loved, however many pairs it wins.</p>
+
+<h2>Step two: a few pairs</h2>
+<p>Next, Movi puts the new film beside the one in the middle of that group and asks which you liked more. Your answer rules out half the group. Then it asks about the middle of what is left, and so on until there is only one place the film can go.</p>
+<p>Halving is quick, which is why long lists don't take much longer than short ones.</p>
+<table>
+<caption>The most picks a new film can need</caption>
+<tr><th class="n">Films already in the group</th><th class="n">Picks</th></tr>
+<tr><td class="n">3</td><td class="n">2</td></tr>
+<tr><td class="n">7</td><td class="n">3</td></tr>
+<tr><td class="n">15</td><td class="n">4</td></tr>
+<tr><td class="n">31</td><td class="n">5</td></tr>
+<tr><td class="n">100</td><td class="n">7</td></tr>
+<tr><td class="n">500</td><td class="n">9</td></tr>
+</table>
+<p>If you really can't decide, press Too close to call. The new film goes directly below the one it was up against. If you tapped the wrong poster, Back undoes the last pick.</p>
+
+<h2>Step three: places become scores</h2>
+<p>Inside a group, scores are spread evenly from top to bottom. The best film you loved gets 10, the last one gets 6.8, and the rest are spaced between them. Say you have loved five films:</p>
+<table>
+<caption>Five loved films, before and after a new number one</caption>
+<tr><th>Place</th><th class="n">With five films</th><th class="n">With six films</th></tr>
+<tr><td>1</td><td class="n">10</td><td class="n">10</td></tr>
+<tr><td>2</td><td class="n">9.2</td><td class="n">9.4</td></tr>
+<tr><td>3</td><td class="n">8.4</td><td class="n">8.7</td></tr>
+<tr><td>4</td><td class="n">7.6</td><td class="n">8.1</td></tr>
+<tr><td>5</td><td class="n">6.8</td><td class="n">7.4</td></tr>
+<tr><td>6</td><td class="n"></td><td class="n">6.8</td></tr>
+</table>
+<p>Put a new favorite on top and the old number one moves to second place, from 10 to 9.4. You didn't change your mind about it. You found something you like even more, and the list shows it.</p>
+<p>A group with a single film in it is a special case. There is nothing to compare it with, so it sits three quarters of the way up: 9.2 for a loved film, 5.9 for a fine one, 2.5 for one you didn't like.</p>
+
+<h2>What the scores are good for</h2>
+<ul>
+<li><b>Your own order.</b> A score is only a place on your list written as a number. An 8 beats a 7.5 because you said so, one pair at a time.</li>
+<li><b>Comparing with friends.</b> Everyone's scores use the same scale, so they can be put next to each other. That is what <a href="taste-match.html">taste match</a> does.</li>
+</ul>
+
+<h2>What they are not good for</h2>
+<p>Early scores jump around. With two loved films, one has 10 and the other 6.8, and the gap says almost nothing. It settles after about ten films in a group.</p>
+<p>The score also can't tell you how far apart two neighbors are. Your first and second film might be nearly equal or worlds apart, and Movi gives them the same small step either way. If you want to remember why a film is where it is, write a note on it.</p>
+<p>Opinions change too. Rank a film again whenever you like and everything else moves to fit.</p>

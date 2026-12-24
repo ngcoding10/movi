@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How taste match and predicted scores work · Movi</title>
+  <meta name="description" content="What a 78% taste match really means, how Movi guesses your score for a film you haven&#x27;t seen, and when you shouldn&#x27;t trust the guess. With the sums.">
+  <link rel="canonical" href="https://ngcoding10.github.io/movi/guides/taste-match.html">
+  <meta name="theme-color" content="#121214">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Movi">
+  <meta property="og:title" content="How taste match and predicted scores work · Movi">
+  <meta property="og:description" content="What a 78% taste match really means, how Movi guesses your score for a film you haven&#x27;t seen, and when you shouldn&#x27;t trust the guess. With the sums.">
+  <meta property="og:url" content="https://ngcoding10.github.io/movi/guides/taste-match.html">
+  <meta property="og:image" content="https://ngcoding10.github.io/movi/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://image.tmdb.org">
+  <link rel="preload" href="../fonts/poppins-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../fonts/fonts.css">
+  <link rel="stylesheet" href="../lists/lists.css">
+  <link rel="stylesheet" href="../title-poster.css">
+  <script src="../config.js" defer></script>
+  <script src="../analytics.js" defer></script>
+  <script src="../lists/lists.js" type="module"></script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Movi","item":"https://ngcoding10.github.io/movi/"},{"@type":"ListItem","position":2,"name":"Guides","item":"https://ngcoding10.github.io/movi/guides/"},{"@type":"ListItem","position":3,"name":"How taste match and predicted scores work","item":"https://ngcoding10.github.io/movi/guides/taste-match.html"}]},{"@type":"Article","headline":"How taste match and predicted scores work","description":"What a 78% taste match really means, how Movi guesses your score for a film you haven't seen, and when you shouldn't trust the guess. With the sums.","datePublished":"2026-12-24","dateModified":"2026-12-24","image":"https://ngcoding10.github.io/movi/og-image.jpg","author":{"@type":"Organization","name":"Movi","url":"https://ngcoding10.github.io/movi/"},"publisher":{"@type":"Organization","name":"Movi","url":"https://ngcoding10.github.io/movi/"},"mainEntityOfPage":"https://ngcoding10.github.io/movi/guides/taste-match.html"}]}</script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="lh">
+    <a class="logo" href="../">movi</a>
+    <nav aria-label="Site"><a href="../lists/">Movie lists</a><a href="../guides/" class="on">Guides</a><a href="../about.html">About</a><a href="../contact.html">Contact</a></nav>
+    <a class="btn primary" href="../#/welcome">Start ranking</a>
+  </header>
+  <main id="main" class="wrap guide">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Movi</a><span aria-hidden="true">/</span><a href="./">Guides</a><span aria-hidden="true">/</span><span aria-current="page">How taste match and predicted scores work</span></nav>
+    <h1>How taste match and predicted scores work</h1>
+    <p class="lead">Movi shows two numbers that aren&#x27;t your own: how well your taste matches a friend&#x27;s, and what score you&#x27;d probably give a film you haven&#x27;t seen. Both are simple sums. Here they are.</p>
+    <p class="by">Written for Movi · <time datetime="2026-12-24">December 24, 2026</time> · 2 minute read</p>
+    <article class="prose">
+<h2>Taste match</h2>
+<p>Movi looks at the films you've both ranked and measures how far apart your scores are on average. Each full point of difference costs 11 percent.</p>
+<table>
+<caption>An example with four shared films</caption>
+<tr><th>Film</th><th class="n">You</th><th class="n">Friend</th><th class="n">Apart</th></tr>
+<tr><td>Toy Story</td><td class="n">9.2</td><td class="n">8.4</td><td class="n">0.8</td></tr>
+<tr><td>Titanic</td><td class="n">4.1</td><td class="n">8.1</td><td class="n">4.0</td></tr>
+<tr><td>Jaws</td><td class="n">8.8</td><td class="n">9.6</td><td class="n">0.8</td></tr>
+<tr><td>Dune</td><td class="n">7.0</td><td class="n">4.6</td><td class="n">2.4</td></tr>
+<tr><td><b>Average</b></td><td></td><td></td><td class="n"><b>2.0</b></td></tr>
+</table>
+<p>Two points apart on average, times 11, is 22. So the match is 100 minus 22, or 78%.</p>
+<p>You need at least three films in common before Movi shows a match at all. Even then, treat a match built on three films as a first impression. One disagreement about Titanic can move it by fifteen points. With thirty shared films it means something.</p>
+<ul>
+<li><b>Above 85%:</b> you agree on nearly everything. Good for finding films, a bit dull for arguing.</li>
+<li><b>Around 70%:</b> normal for friends. Look at the films you disagree on, they're the interesting part.</li>
+<li><b>Below 50%:</b> your scores are more than four and a half points apart on average. When this person hates a film, that may be a recommendation.</li>
+</ul>
+
+<h2>Predicted scores</h2>
+<p>When you open a film you haven't ranked, Movi looks for people you follow who have. It averages their scores, but not equally. The closer someone's taste is to yours, the more they count, and the weight falls quickly: a friend with a 90% match counts almost three times as much as one with 50%.</p>
+<table>
+<caption>Two friends have ranked a film you haven't seen</caption>
+<tr><th>Friend</th><th class="n">Match</th><th class="n">Weight</th><th class="n">Their score</th></tr>
+<tr><td>First</td><td class="n">90%</td><td class="n">0.86</td><td class="n">8.0</td></tr>
+<tr><td>Second</td><td class="n">50%</td><td class="n">0.30</td><td class="n">4.0</td></tr>
+</table>
+<p>A plain average would be 6.0. Weighted by taste it's 7.0, because the friend who usually agrees with you liked it. The weight is the match squared, plus a small amount so that nobody counts for nothing. Friends you share too few films with count as a 60% match.</p>
+<p>If only one or two friends have ranked the film and other members have too, the average of all members is mixed in, at 30 percent. If none of your friends have seen it, you see that average alone. If nobody has ranked it, Movi shows no score instead of making one up.</p>
+
+<h2>When to ignore the number</h2>
+<ul>
+<li><b>Your list is short.</b> With a handful of films your own scores still jump around, and everything built on them does too.</li>
+<li><b>It's an unusual film.</b> Averages are good at films most people find fine. They're bad at films people love or hate.</li>
+<li><b>You already want to see it.</b> A prediction is there for when you can't decide. It's not a reason to skip something you're curious about.</li>
+</ul>
+<p>The best way to improve both numbers is to rank more films you have strong feelings about, high or low. The method behind your own scores is in <a href="how-movi-ranks.html">how Movi turns picks into scores</a>.</p>
+    </article>
+    <section class="cta">
+      <h2>Try it on your own films</h2>
+      <p>Pick which of two films you liked more, and Movi works out a 0–10 score for everything you've seen.</p>
+      <a class="btn primary" href="../#/welcome">Start ranking free</a>
+    </section>
+    <section class="related"><h2>More guides</h2><ul><li><a href="how-movi-ranks.html">How Movi turns your picks into scores</a></li><li><a href="stars-or-ranking.html">Stars or ranking: which one gives you a better list?</a></li><li><a href="comparing-films.html">How to choose between two films that have nothing in common</a></li><li><a href="remember-every-film.html">How to remember every film you&#x27;ve ever seen</a></li><li><a href="movie-for-a-group.html">How to pick a movie for a group without an hour of scrolling</a></li><li><a href="are-films-getting-longer.html">Are films really getting longer? We counted</a></li><li><a href="what-433000-films-look-like.html">What 433,000 films look like</a></li></ul></section>
+  </main>
+  <footer class="lf">
+    <nav aria-label="Footer"><a href="../">Movi</a><a href="../lists/">Movie lists</a><a href="../guides/">Guides</a><a href="../about.html">About</a><a href="../contact.html">Contact</a><a href="../privacy.html">Privacy</a><a href="../terms.html">Terms</a></nav>
+    <p>The introductions, notes and guides are written for Movi. Film facts are from Wikidata, with some genres and casts from Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license noopener">CC BY-SA 4.0</a>). Posters are from TMDB, free files from Wikimedia Commons (credited next to them) or drawn by Movi. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+  </footer>
+</body>
+</html>

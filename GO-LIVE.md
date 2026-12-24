@@ -46,9 +46,9 @@ Movi can be found by Google as it is; this only makes it faster and shows you ho
    (`https://ngcoding10.github.io/movi/` today, or the new domain).
 2. Under **HTML tag**, copy the tag, run `python3 tools/go_live.py --google-verify '<the tag>'`, push, wait for the page to be
    published, and press Verify. (With your own domain, the DNS method under **Domain** works too and needs no tag.)
-3. Under **Sitemaps**, add `sitemap.xml` and `lists/sitemap.xml`.
+3. Under **Sitemaps**, add `sitemap.xml`, `lists/sitemap.xml` and `guides/sitemap.xml`.
 4. Under **URL inspection**, paste the home page and the lists page and press **Request indexing**.
-What Google can list: the home page, the text pages and the movie lists. Films, profiles and rankings inside the app are not
+What Google can list: the home page, the text pages, the movie lists and the guides. Films, profiles and rankings inside the app are not
 pages of their own, on purpose: 433,000 pages with hardly anything on them would harm the site in search.
 
 ## 3. AdSense

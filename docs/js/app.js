@@ -151,9 +151,11 @@ function renderShell(active) {
   }
   const tab = (key, href, icon, label) => `<a href="${href}" class="${active === key ? "active" : ""}" data-nav="${key}" ${active === key ? 'aria-current="page"' : ""}>${icon}<span>${label}</span></a>`;
   const bell = `<a class="iconbtn bell ${active === "notifications" ? "active" : ""}" href="#/notifications" aria-label="Notifications">${ICON.bell}${S.unread ? `<b>${S.unread > 9 ? "9+" : S.unread}</b>` : ""}</a>`;
+  // Pages outside the app that anyone can read, for a visitor who has nothing of their own here yet.
+  const pages = `<a href="lists/">${ICON.list}<span>Movie lists</span></a><a href="guides/">${ICON.book}<span>Guides</span></a>`;
   $("#topnav").innerHTML = me
     ? `${tab("feed", "#/feed", ICON.home, "Feed")}${tab("discover", "#/discover", ICON.compass, "Discover")}${tab("lists", "#/lists", ICON.list, "My lists")}${tab("leaderboard", "#/leaderboard", ICON.trophy, "Leaderboard")}`
-    : `${tab("discover", "#/discover", ICON.compass, "Discover")}${tab("search", "#/search", ICON.search, "Search")}${tab("leaderboard", "#/leaderboard", ICON.trophy, "Leaderboard")}`;
+    : `${tab("discover", "#/discover", ICON.compass, "Discover")}${tab("search", "#/search", ICON.search, "Search")}${pages}`;
   $("#topright").innerHTML = me
     ? `<a class="iconbtn ${active === "search" ? "active" : ""}" href="#/search" aria-label="Search">${ICON.search}</a>
        <a class="iconbtn mobile-only ${active === "leaderboard" ? "active" : ""}" href="#/leaderboard" aria-label="Leaderboard">${ICON.trophy}</a>
@@ -165,7 +167,7 @@ function renderShell(active) {
     ? `${tab("feed", "#/feed", ICON.home, "Feed")}${tab("discover", "#/discover", ICON.compass, "Discover")}
        <button class="tab-add" data-act="quick-add" aria-label="Rank a film">${ICON.plus}</button>
        ${tab("lists", "#/lists", ICON.list, "Lists")}${tab("profile", `#/u/${encodeURIComponent(me.username)}`, ICON.user, "Profile")}`
-    : "";
+    : `${tab("discover", "#/discover", ICON.compass, "Discover")}${tab("search", "#/search", ICON.search, "Search")}${pages}`;
   document.body.classList.toggle("guest", !me);
 }
 document.addEventListener("movi:posters", () => { fillMissingPosters(); refreshFilmPoster(); });

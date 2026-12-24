@@ -32,6 +32,7 @@ was changed while writing this file.
 - `privacy.html`, `terms.html`: legal pages (linked from sign-up, Settings and Google's consent screen).
 - `404.html`: a designed "page not found" page. Paths that look like in-app routes (`/movi/u/name`, `/movi/film/12`, …) are sent to the matching hash route; the base path `/movi/` is hard-coded.
 - `lists/`: static, indexable list pages ("Top thrillers of 2025", …), built by `tools/build_lists.py` from `docs/data/`. Don't edit them by hand; re-run the script. `lists/sitemap.xml` lists them. Each page has two reserved ad slots (`.ad-slot`), never inside ranking.
+- `guides/`: static articles, built by `tools/build_guides.py` from the texts in `tools/guides/`, with the head, menu and footer of the list pages.
 - `index.html` also carries static text (how ranking works, FAQ, list links) that shows without JavaScript; with JavaScript it only shows on the welcome screen.
 
 ---

@@ -113,7 +113,7 @@ docs/
   js/api/demo.js      demo data layer (browser storage + sample community)
   js/api/firebase.js  live data layer (same functions, backed by Firebase)
 tests/                browser tests (demo mode, and live mode against the Firebase emulators)
-tools/                builds the film database and the list pages; go_live.py for domain, ads and Search Console
+tools/                builds the film database, the list pages and the guides; go_live.py for domain, ads and Search Console
 ```
 
 The views only ever talk to `js/api/`; nothing else knows which backend is in use. Rules, indexes and Cloud Functions are in the [backend repo](https://github.com/ngcoding10/backend-combination).
@@ -131,6 +131,15 @@ npm run e2e:live                              # two people using live mode again
 ```
 
 `e2e:live` needs the emulators from the backend repo running (Auth 9099, Firestore 8080, Functions 5001). It opens the site as `http://localhost:8765/?emulator`, which is what points it at the emulators; that switch only works on localhost. Nothing in these tests touches a real project.
+
+## The words on the list pages and guides
+
+The list pages (`docs/lists`) and guides (`docs/guides`) are built; edit the texts and run `python3 tools/site_mode.py`:
+
+- `tools/list_words.py`: the introduction of every list and the three films to start with
+- `tools/film_notes.txt`: a line or two about every film on a list. The build names films that have none yet
+- `tools/list_edits.py`: films whose genre is wrong in the film data, and wrong running times
+- `tools/guides/*.html`: the guides. Numbers in them were counted in December 2026; count again before changing the date
 
 ## The film database
 
