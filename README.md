@@ -145,9 +145,10 @@ npm run site                                  # links, sitemaps, structured data
 npm run unit                                  # the merging and keeping of saves (no browser)
 npm run e2e:live                              # two people using live mode against the Firebase emulators
 npm run e2e:saves                             # nothing saved gets lost: two phones, no signal, database down, no account yet
+npm run e2e:reads                             # how many documents each screen reads from the database, and what it says when there's no answer
 ```
 
-`e2e:live` and `e2e:saves` need the emulators from the backend repo running (Auth 9099, Firestore 8080, Functions 5001). It opens the site as `http://localhost:8765/?emulator`, which is what points it at the emulators; that switch only works on localhost. Nothing in these tests touches a real project.
+`e2e:live`, `e2e:saves` and `e2e:reads` need the emulators from the backend repo running (Auth 9099, Firestore 8080, Functions 5001). It opens the site as `http://localhost:8765/?emulator`, which is what points it at the emulators; that switch only works on localhost. Nothing in these tests touches a real project.
 
 ## The words on the list pages and guides
 

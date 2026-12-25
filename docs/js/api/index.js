@@ -18,12 +18,14 @@
 //             note, watchlist and To rank change and every post goes through it)
 //   rankings: getRankings, rankingsOfUsers, rankingsForFilm
 //   watch:    getWatchlist
-//   social:   follow (always immediate), unfollow, removeFollower, getFollows
+//   social:   follow (always immediate), unfollow, removeFollower, followingIds, followCounts, getFollows (with profiles)
 //   feed:     deleteActivity, getFeed, like, unlike, getComments, addComment, deleteComment
 //   inbox:    getNotifications, unreadCount, markNotificationsRead, sendRec, getRecsForMe, deleteRec
 //   stats:    filmStats, topFilms
 //   to rank:  matchTitles (AI; null when unavailable), matchError
 // Errors have words that are fine to show; `code` "unavailable" means it is worth trying again later.
+// Every document read counts towards the database's daily allowance, so a screen asks for what it shows and no more, and
+// api/firebase.js keeps most answers about other people for a few minutes (tests/e2e-reads.cjs counts the reads).
 // Rows use snake_case (user_id, film_id, display_name, created_at as ISO text, ...). Ids of posts,
 // comments, recommendations and notifications are opaque: pass them back exactly as given.
 import { wantsEmulator } from "../core.js";
@@ -141,7 +143,7 @@ const WAKE_EVENTS = ["pointerdown", "keydown", "touchstart"];
 const EMPTY = {
   getProfile: () => null, getProfileByUsername: () => null, searchUsers: () => [], listProfiles: () => [], placeOf: () => 0,
   getRankings: () => [], rankingsOfUsers: () => [], rankingsForFilm: () => [], getWatchlist: () => [],
-  getFollows: () => ({ following: [], followers: [] }), getFeed: () => [], getComments: () => [], unreadCount: () => 0,
+  followingIds: () => [], followCounts: () => ({ followers: 0, following: 0, mine: false }), getFollows: () => ({ following: [], followers: [] }), getFeed: () => [], getComments: () => [], unreadCount: () => 0,
   filmStats: () => new Map(), topFilms: () => [], matchTitles: () => null, userMeta: () => null, joinInfo: () => null,
 };
 

@@ -15,25 +15,24 @@ export async function renderProfile(view, username, tab = "rankings") {
     view.innerHTML = emptyHTML({ title: "Sign in to see this on Movi", text: `@${esc(username)}'s profile is visible to signed-in members. Sign in and you'll come straight back.`, action: `<a class="btn primary" href="#/welcome">Sign in</a>` });
     return;
   }
-  const p = await api.getProfileByUsername(username);
+  const p = S.me?.username === username ? S.me : await api.getProfileByUsername(username);
   if (!p) {
     view.innerHTML = emptyHTML({ title: "No one by that name", text: `There's no member called @${esc(username)}.`, action: `<a class="btn" href="#/search?tab=people">Search people</a>` });
     return;
   }
   const own = S.me?.id === p.id;
-  const follows = await api.getFollows(p.id);
-  if (S.me && !own) {
-    // What the server says wins over what this tab remembered.
-    if (follows.followers.some((f) => f.id === S.me.id)) S.following.add(p.id);
-    else S.following.delete(p.id);
-  }
-  const [rowsRaw, watch, place] = await Promise.all([
+  const [{ followers, following, mine }, rowsRaw, watch, place] = await Promise.all([
+    api.followCounts(p.id),
     own ? myRows() : api.getRankings(p.id),
     own ? S.watch : api.getWatchlist(p.id),
     api.placeOf(p).catch(() => 0),
   ]);
   const rows = own ? rowsRaw : rowsWithScores(rowsRaw);
-  const { followers, following } = follows;
+  if (S.me && !own && mine !== null) {
+    // What the server says wins over what this tab remembered.
+    if (mine) S.following.add(p.id);
+    else S.following.delete(p.id);
+  }
   const match = !own && S.me && rows.length ? tasteMatch(myRows(), rows) : null;
 
   const tabs = [["rankings", `Rankings · ${rows.length}`], ["want", `Watchlist · ${watch.length}`], ["activity", "Activity"], ["taste", "Taste"]];
@@ -50,8 +49,8 @@ export async function renderProfile(view, username, tab = "rankings") {
         ${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}
         <div class="pstats">
           <a href="${base}/rankings"><b>${p.ranked_count}</b> ranked</a>
-          <button data-act="show-follows" data-uid="${esc(p.id)}" data-kind="followers"><b>${followers.length}</b> followers</button>
-          <button data-act="show-follows" data-uid="${esc(p.id)}" data-kind="following"><b>${following.length}</b> following</button>
+          <button data-act="show-follows" data-uid="${esc(p.id)}" data-kind="followers"><b>${followers ?? "–"}</b> followers</button>
+          <button data-act="show-follows" data-uid="${esc(p.id)}" data-kind="following"><b>${following ?? "–"}</b> following</button>
           ${place ? `<a href="#/leaderboard"><b>#${place}</b> on Movi</a>` : ""}
         </div>
         ${match?.pct != null ? `<div class="match"><b>${match.pct}%</b> taste match <span class="muted">· ${match.common.length} films in common</span></div>` : match ? `<div class="match muted">Taste match needs more films in common (${match.common.length} so far)</div>` : ""}
@@ -79,7 +78,7 @@ export async function renderProfile(view, username, tab = "rankings") {
     box.innerHTML = items.length ? `<div class="posts">${items.map(postHTML).join("")}</div>` : emptyHTML({ title: "No activity yet" });
   } else if (tab === "taste") {
     await ensureFilms(rows.map((r) => r.film_id));
-    box.innerHTML = tasteHTML(rows, p, { followers: followers.length, following: following.length, own });
+    box.innerHTML = tasteHTML(rows, p, { followers: followers || 0, following: following || 0, own });
   } else if (tab === "compare") {
     box.innerHTML = compareHTML(rows, p, match);
   }
@@ -143,8 +142,7 @@ function compareHTML(rows, p, match) {
 }
 
 export async function showFollows(uid, kind) {
-  const { followers, following } = await api.getFollows(uid);
-  const list = (kind === "followers" ? followers : following).filter((x) => x.profile);
+  const list = (await api.getFollows(uid, [kind]))[kind].filter((x) => x.profile);
   const own = uid === S.me?.id;
   openModal(`<h2 class="dlg-title">${kind === "followers" ? "Followers" : "Following"}</h2>
     <div class="ulist">${list.length ? list.map((x) => userRowHTML(x.profile, own && kind === "followers" ? `${followBtnHTML(x.profile)}<button class="btn sm ghost" data-act="remove-follower" data-uid="${esc(x.id)}">Remove</button>` : followBtnHTML(x.profile), `${x.profile.ranked_count} ranked`)).join("") : `<p class="muted">No one yet.</p>`}</div>`);

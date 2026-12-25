@@ -336,7 +336,7 @@ export async function createDemoApi() {
     /** Everything that belongs to the signed-in person; see api/firebase.js. */
     async getMine() {
       requireUser();
-      return { me: clone(prof(uid)), rows: await api.getRankings(uid), watch: await api.getWatchlist(uid), backlog: clone(((w.backlog ||= {})[uid] || []).slice()), follows: await api.getFollows(uid), stale: false };
+      return { me: clone(prof(uid)), rows: await api.getRankings(uid), watch: await api.getWatchlist(uid), backlog: clone(((w.backlog ||= {})[uid] || []).slice()), following: await api.followingIds(uid), stale: false };
     },
     /** Saves these steps (ops.js); see api/firebase.js. */
     async send(ops, account) {
@@ -376,6 +376,11 @@ export async function createDemoApi() {
     },
     async unfollow(id) { w.follows = w.follows.filter((x) => !(x.follower === uid && x.followee === id)); save(); },
     async removeFollower(id) { w.follows = w.follows.filter((x) => !(x.follower === id && x.followee === uid)); save(); },
+    async followingIds(userId) { return w.follows.filter((f) => f.follower === userId && prof(f.followee)).map((f) => f.followee); },
+    async followCounts(userId) {
+      const { following, followers } = await api.getFollows(userId);
+      return { following: following.length, followers: followers.length, mine: followers.some((f) => f.id === uid) };
+    },
     async getFollows(userId) {
       const row = (id, f) => ({ id, created_at: f.created_at, profile: clone(prof(id)) });
       return {

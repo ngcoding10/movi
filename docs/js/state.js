@@ -11,7 +11,7 @@ const blankLists = () => ({ loved: [], fine: [], disliked: [] });
 const NO_DETAILS = { note: "", watched_on: null, watched_where: "", watched_with: "", rewatch: false };
 const blank = () => ({
   me: null, join: null, trouble: false, stale: false, lists: blankLists(), entries: new Map(), watch: [], backlog: [],
-  following: new Set(), followers: [], friendRows: null, matches: new Map(), unread: 0, skip: new Set(),
+  following: new Set(), friendRows: null, matches: new Map(), unread: 0, skip: new Set(),
 });
 
 export const S = {
@@ -68,12 +68,12 @@ function fromCopy(c) {
     me: c.me, lists, entries,
     watch: c.watch.map(([film_id, at, from]) => ({ film_id, from_user: from ?? null, created_at: iso(at) })),
     backlog: c.backlog.map(([film_id, at]) => ({ film_id, created_at: iso(at) })),
-    following: new Set(c.following), followers: [],
+    following: new Set(c.following),
   };
 }
 const fromAccount = (m) => ({
   me: m.me, lists: listsFromRows(m.rows), entries: new Map(m.rows.map((r) => [r.film_id, r])), watch: m.watch, backlog: m.backlog,
-  following: m.follows ? new Set(m.follows.following.map((f) => f.id)) : S.following, followers: m.follows ? m.follows.followers : S.followers,
+  following: m.following ? new Set(m.following) : S.following,
 });
 let copyTimer = null;
 const saveCopy = () => { clearTimeout(copyTimer); copyTimer = setTimeout(writeCopyNow, 250); };
@@ -177,7 +177,7 @@ async function readAccount() {
   // Only what Firebase kept from an earlier visit: this page's own copy is newer than that.
   if (mine.stale && S.me) throw new Error("no answer");
   const had = !!S.me;
-  if (mine.follows && !mine.stale) followsAt = Date.now();
+  if (mine.following && !mine.stale) followsAt = Date.now();
   const changed = await show(fromAccount(mine));
   S.stale = mine.stale;
   tries = 0;
@@ -207,9 +207,7 @@ addEventListener("storage", async (e) => {
   if (e.newValue === null) return void setTimeout(() => { if (S.me && !api.uid) say("movi:signedout"); }, 1500);
   const copy = readCopy();
   if (copy?.uid !== S.me.id) return;
-  const followers = S.followers;
   const changed = await show(fromCopy(copy));
-  S.followers = followers;
   clearTimeout(copyTimer); copyTimer = null;        // (it is that tab's copy already)
   if (changed) say("movi:session");
 });
@@ -399,21 +397,23 @@ export async function unfollow(id) {
 }
 export async function removeFollower(id) {
   await api.removeFollower(id);
-  S.followers = S.followers.filter((x) => x.id !== id);
 }
 let followsAt = 0;
-/** Reads who follows whom again, unless that was done in the last few minutes. */
+/** Reads again whom you follow, unless that was done in the last few minutes. */
 export async function reloadFollows() {
   if (Date.now() - followsAt < 5 * 60000) return;
-  const f = await api.getFollows(S.me.id);
+  const ids = await api.followingIds(S.me.id);
   followsAt = Date.now();
-  S.following = new Set(f.following.map((x) => x.id));
-  S.followers = f.followers;
+  S.following = new Set(ids);
 }
 
+const FRIENDS_MAX = 200;       // a list each to read; whoever follows more people gets rec scores from this many of them
+let friendsAt = 0;
 export async function loadFriendRows() {
-  if (S.friendRows) return S.friendRows;
-  S.friendRows = await api.rankingsOfUsers(followingIds());
+  if (S.friendRows && Date.now() - friendsAt < 15 * 60000) return S.friendRows;
+  const rows = await api.rankingsOfUsers(followingIds().slice(0, FRIENDS_MAX));
+  friendsAt = Date.now();
+  S.friendRows = rows;
   recomputeMatches();
   return S.friendRows;
 }

@@ -277,7 +277,7 @@ const beenList = async (page) => {
     await go(B, '#/search?tab=people');
     await B.fill('#q', ua.slice(0, 9));
     await B.waitForSelector('#results .urow', { timeout: 10000 });
-    expect((await B.textContent('#results')).includes('@' + ua), 'username prefix did not find alice');
+    await until(async () => (await B.textContent('#results')).includes('@' + ua), 'username prefix to find alice');
     await B.fill('#q', 'Alice Li');
     await until(async () => (await B.textContent('#results')).includes('@' + ua), 'name prefix to find alice');
     const row = B.locator('#results .urow', { hasText: '@' + ua });

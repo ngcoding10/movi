@@ -170,7 +170,8 @@ async function loadSuggestions() {
   if (!box) return;
   const exclude = new Set([S.me.id, ...S.following]);
   let ps;
-  try { ps = (await api.listProfiles({ limit: 40 })).filter((p) => !exclude.has(p.id)).slice(0, 5); } catch { box.hidden = true; return; }
+  // (five to show, after yourself and everyone you follow already)
+  try { ps = (await api.listProfiles({ limit: Math.min(40, exclude.size + 5) })).filter((p) => !exclude.has(p.id)).slice(0, 5); } catch { box.hidden = true; return; }
   box.innerHTML = `<h2>People to follow</h2>${ps.length ? ps.map((p) => userRowHTML(p, followBtnHTML(p), `${p.ranked_count} ranked`)).join("") : `<p class="muted">You're following everyone.</p>`}
     <a class="link" href="#/people">See all</a>`;
 }

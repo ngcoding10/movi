@@ -8,8 +8,11 @@ import { applyListOps, sameLists } from "../ops.js";
 import { rankPeople } from "../people-match.js";
 
 const IN_MAX = 30; // Firestore allows at most 30 values in an "in" filter
-const PROFILE_TTL = 60000;
-const NOTE_LOOKUPS = 60; // film page: how many people's notes to fetch
+const MINUTE = 60000;
+const PROFILE_TTL = 5 * MINUTE;
+const FOLLOWS_MAX = 300; // the lists of followers and following show at most this many people
+// The film page shows this many people it follows and this many others; it asks for a few more, to have enough without yourself.
+const FILM_FRIENDS = 12, FILM_OTHERS = 8, FILM_ASK = 16;
 
 const chunk = (arr, n) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
 const uniq = (arr) => [...new Set(arr.filter(Boolean))];
@@ -41,6 +44,37 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
     return e instanceof Error ? e : new Error(String(e));
   };
   const run = async (fn) => { try { return await fn(); } catch (e) { throw friendly(e); } };
+
+  // ───────── asking less: every document read counts towards the database's daily allowance ─────────
+  // Without a connection Firestore answers from what this browser kept, and that can be nothing at all. "Nothing" then
+  // isn't the answer: it means that the database can't be reached. (`offlineAnswers` keeps such answers out of `kept`.)
+  // `whole`: part of the answer won't do either, as in a list with places.
+  let offlineAnswers = 0;
+  const list = async (q, { whole = false } = {}) => {
+    const snap = await F.getDocs(q);
+    if (snap.metadata.fromCache) { offlineAnswers++; if (snap.empty || whole) throw problem("No answer", "unavailable"); }
+    return snap;
+  };
+  const one = async (r) => {
+    const snap = await F.getDoc(r);
+    if (snap.metadata.fromCache) offlineAnswers++;
+    return snap;
+  };
+  const kept = new Map(); // what was asked -> { at, p: Promise<answer> }
+  /** The answer to `ask`, for `ms` at a time: a second screen, or the same one again, doesn't ask again. */
+  function keep(key, ms, ask) {
+    const hit = kept.get(key);
+    if (hit && Date.now() - hit.at < ms) return hit.p;
+    const before = offlineAnswers;
+    const e = { at: Date.now(), p: ask() };
+    kept.delete(key);
+    kept.set(key, e);
+    if (kept.size > 400) kept.delete(kept.keys().next().value);
+    const gone = () => { if (kept.get(key) === e) kept.delete(key); };
+    e.p.then(() => { if (offlineAnswers !== before) gone(); }, gone);
+    return e.p;
+  }
+  const drop = (...starts) => { for (const k of [...kept.keys()]) if (starts.some((s) => k.startsWith(s))) kept.delete(k); };
   // Deleting a document that is already gone is refused by the rules; treat that as done.
   const remove = async (r) => {
     try { await F.deleteDoc(r); } catch (e) {
@@ -62,20 +96,27 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
     yearly_goal: d.yearlyGoal ?? 52, ranked_count: d.rankedCount ?? 0, created_at: iso(d.createdAt),
   });
   const profileCache = new Map(); // uid -> { at, p }
-  const remember = (p) => { if (p) profileCache.set(p.id, { at: Date.now(), p }); return p; };
+  const remember = (p) => {
+    if (!p) return p;
+    const before = profileCache.get(p.id)?.p.username;
+    if (before && before !== p.username) drop(`name:${before}`);       // (they have another username now)
+    profileCache.set(p.id, { at: Date.now(), p });
+    return p;
+  };
   async function profileOf(id, fresh = false) {
     if (!okId(id) || !me()) return null;
     const hit = profileCache.get(id);
     if (!fresh && hit && Date.now() - hit.at < PROFILE_TTL) return hit.p;
-    const snap = await F.getDoc(ref("movi_profiles", id));
+    const snap = await one(ref("movi_profiles", id));
     if (!snap.exists()) { profileCache.delete(id); return null; }
     return remember(toProfile(id, data(snap)));
   }
-  async function profilesOf(ids) {
+  async function profilesOf(ids, { whole = false } = {}) {
     const list = uniq(ids);
     const asked = await Promise.allSettled(list.map((id) => profileOf(id)));
     // One profile that can't be read leaves a gap; none at all means that the database isn't answering.
-    if (list.length && asked.every((a) => a.status === "rejected")) throw asked[0].reason;
+    const failed = asked.filter((a) => a.status === "rejected");
+    if (failed.length && (whole || failed.length === list.length)) throw failed[0].reason;
     return new Map(list.map((id, i) => [id, asked[i].value ?? null]));
   }
   const withProfiles = async (rows, key = "user_id") => {
@@ -118,7 +159,7 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
     return profileOf(uid, true);
   }
 
-  const forget = () => { profileCache.clear(); stamps.clear(); };
+  const forget = () => { profileCache.clear(); stamps.clear(); kept.clear(); myLikes.clear(); board = null; };
   const stamps = new Map(); // ISO time shown to the views -> exact Firestore timestamp (feed paging)
   const stamp = (t) => {
     const s = iso(t);
@@ -238,7 +279,24 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
     tx.set(r, { uid, kind: op.kind, filmId: op.film, bucket: op.bucket ?? null, score: op.score ?? null, note: String(op.note || "").slice(0, 2000), createdAt: now(), likeCount: 0, commentCount: 0 });
   });
 
+  // ───────── the members with the most films ─────────
+  // Several screens show the start of this list, so the longest one asked for lately answers the shorter ones too.
+  let board = null; // { at, n, p: Promise<profiles> }
+  async function topMembers(n) {
+    let b = board;
+    // A shorter list will do as well when it held everybody.
+    if (!b || Date.now() - b.at > 5 * MINUTE || (b.n < n && (await b.p.catch(() => [])).length >= b.n)) {
+      b = board = { at: Date.now(), n, p: list(F.query(col("movi_profiles"), F.orderBy("rankedCount", "desc"), F.limit(n)), { whole: true }).then((s) => s.docs.map((d) => remember(toProfile(d.id, data(d))))) };
+      const before = offlineAnswers;
+      b.p.then(() => { if (offlineAnswers !== before && board === b) board = null; }, () => { if (board === b) board = null; });
+    }
+    // Your own number moves with every film you rank.
+    const mine = profileCache.get(me())?.p;
+    return (await b.p).map((p) => (p.id === mine?.id ? mine : p)).sort((a, b) => b.ranked_count - a.ranked_count).slice(0, n);
+  }
+
   // ───────── feed helpers ─────────
+  const myLikes = new Map(); // post id -> do I like it
   const toActivity = (d) => {
     const a = data(d);
     return {
@@ -250,7 +308,12 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
     const uid = me();
     const [withP, liked] = await Promise.all([
       withProfiles(rows),
-      Promise.all(rows.map((r) => (uid ? F.getDoc(ref("movi_likes", `${r.id}_${uid}`)).then((s) => s.exists(), () => false) : false))),
+      // (nobody likes a post without likes, so that needs no asking)
+      Promise.all(rows.map((r) => {
+        if (!uid) return false;
+        if (myLikes.has(r.id) || !r.likes) return myLikes.get(r.id) || false;
+        return F.getDoc(ref("movi_likes", `${r.id}_${uid}`)).then((s) => { myLikes.set(r.id, s.exists()); return s.exists(); }, () => false);
+      })),
     ]);
     return withP.map((r, i) => ({ ...r, liked: liked[i] }));
   }
@@ -356,10 +419,10 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
     async getProfileByUsername(username) {
       const name = core.account.normalize(username);
       if (!me() || !core.account.valid(name)) return null;
-      return run(async () => {
-        const snap = await F.getDocs(F.query(col("movi_profiles"), F.where("username", "==", name), F.limit(1)));
+      return run(() => keep(`name:${name}`, 2 * MINUTE, async () => {
+        const snap = await list(F.query(col("movi_profiles"), F.where("username", "==", name), F.limit(1)));
         return snap.empty ? null : remember(toProfile(snap.docs[0].id, data(snap.docs[0])));
-      });
+      }));
     },
     async updateProfile(patch) {
       const uid = requireUser();
@@ -373,6 +436,7 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
         yearlyGoal: Math.max(1, Math.min(1000, Math.trunc(Number(patch.yearly_goal ?? cur.yearly_goal)) || 52)),
       };
       const username = patch.username != null ? core.account.normalize(patch.username) : cur.username;
+      drop("name:");
       if (username !== cur.username || displayName !== cur.display_name) {
         // The shared account holds the username and display name; core moves the Movi profile along in the same batch.
         await core.account.claim(username, { displayName, extra: (batch) => { batch.update(ref("movi_profiles", uid), fields); } });
@@ -390,7 +454,7 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
     async searchUsers(q, limit = 20) {
       const s = String(q || "").trim().replace(/^@+/, "").toLowerCase();
       if (!s || !me()) return [];
-      const prefix = (field) => F.getDocs(F.query(col("movi_profiles"), F.where(field, ">=", s), F.where(field, "<", s + ""), F.limit(limit)));
+      const prefix = (field) => list(F.query(col("movi_profiles"), F.where(field, ">=", s), F.where(field, "<", s + ""), F.limit(limit)));
       return run(async () => {
         const [a, b] = await Promise.all([prefix("username"), prefix("nameLower")]);
         const out = new Map();
@@ -399,7 +463,7 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
         for (const len of [3, 2]) {
           if (s.length <= len) break;
           const head = s.slice(0, len);
-          const wide = (field) => F.getDocs(F.query(col("movi_profiles"), F.where(field, ">=", head), F.where(field, "<", head + "\uf8ff"), F.limit(60)));
+          const wide = (field) => list(F.query(col("movi_profiles"), F.where(field, ">=", head), F.where(field, "<", head + "\uf8ff"), F.limit(60)));
           const [u, n] = await Promise.all([wide("username"), wide("nameLower")]);
           const pool = new Map();
           for (const d of [...u.docs, ...n.docs]) pool.set(d.id, remember(toProfile(d.id, data(d))));
@@ -413,38 +477,45 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
       if (!me()) return [];
       return run(async () => {
         if (ids) {
-          const map = await profilesOf(ids.filter(okId));
+          const map = await profilesOf(ids.filter(okId), { whole: true });
           return [...map.values()].filter(Boolean).sort((a, b) => b.ranked_count - a.ranked_count).slice(0, limit);
         }
-        const snap = await F.getDocs(F.query(col("movi_profiles"), F.orderBy("rankedCount", "desc"), F.limit(Math.min(limit, 200))));
-        return snap.docs.map((d) => remember(toProfile(d.id, data(d))));
+        return topMembers(Math.min(limit, 200));
       });
     },
     /** Where a member stands by films ranked (1 = most), without downloading everyone. */
     async placeOf(profile) {
       if (!me() || !profile) return 0;
-      const snap = await F.getCountFromServer(F.query(col("movi_profiles"), F.where("rankedCount", ">", profile.ranked_count || 0)));
-      return snap.data().count + 1;
+      const n = profile.ranked_count || 0;
+      return keep(`place:${n}`, 5 * MINUTE, async () => (await F.getCountFromServer(F.query(col("movi_profiles"), F.where("rankedCount", ">", n)))).data().count + 1);
     },
 
     // ───────── rankings ─────────
     async getRankings(userId) {
       if (!okId(userId) || !me()) return [];
-      return run(async () => {
-        const { lists, entries } = await loadLists(userId);
+      return run(() => keep(`rankings:${userId}`, userId === me() ? 0 : 2 * MINUTE, async () => {
+        const { lists, entries, stale } = await loadLists(userId);
+        if (stale) offlineAnswers++;
         return listRows(userId, lists, entries);
-      });
+      }));
     },
     async rankingsOfUsers(ids) {
-      const list = uniq(ids).filter(okId);
-      if (!list.length || !me()) return [];
-      const snaps = await Promise.all(list.map((id) => F.getDoc(ref("movi_lists", id)).catch(() => null)));
-      return snaps.flatMap((s, i) => (s?.exists() ? listRows(list[i], data(s)) : []));
+      const who = uniq(ids).filter(okId);
+      if (!who.length || !me()) return [];
+      const snaps = await Promise.all(who.map((id) => keep(`list:${id}`, 5 * MINUTE, () => one(ref("movi_lists", id))).catch(() => null)));
+      return snaps.flatMap((s, i) => (s?.exists() ? listRows(who[i], data(s)) : []));
     },
-    async rankingsForFilm(filmId) {
+    /**
+     * Who ranked a film, with name and note: up to 12 of the people you follow, and up to 8 others. `friends`: what the
+     * people you follow gave it (rows of rankingsOfUsers, or a promise of them), so that they needn't be looked for here.
+     */
+    async rankingsForFilm(filmId, friends = []) {
       if (!isFilm(filmId) || !me()) return [];
-      return run(async () => {
-        const snaps = await Promise.all(ORDER.map((b) => F.getDocs(F.query(col("movi_lists"), F.where(b, "array-contains", filmId), F.limit(200)))));
+      return run(() => keep(`film:${filmId}`, 5 * MINUTE, async () => {
+        const [known, ...snaps] = await Promise.all([
+          Promise.resolve(friends).catch(() => []),
+          ...ORDER.map((b) => list(F.query(col("movi_lists"), F.where(b, "array-contains", filmId), F.limit(FILM_ASK)))),
+        ]);
         const rows = [];
         const seen = new Set();
         snaps.forEach((snap, k) => snap.docs.forEach((d) => {
@@ -457,30 +528,37 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
             created_at: lists.at?.[filmId] != null ? iso(Number(lists.at[filmId])) : iso(lists.updatedAt), updated_at: iso(lists.updatedAt),
           });
         }));
+        const mine = me(), friend = new Set(known.map((r) => r.user_id));
+        const best = (a) => a.sort((x, y) => y.score - x.score);
+        const shown = [
+          ...best([...rows.filter((r) => friend.has(r.user_id)), ...known.filter((r) => !seen.has(r.user_id)).map((r) => ({ ...r, note: "" }))]).slice(0, FILM_FRIENDS),
+          ...best(rows.filter((r) => !friend.has(r.user_id) && r.user_id !== mine)).slice(0, FILM_OTHERS),
+        ];
         const [withP, notes] = await Promise.all([
-          withProfiles(rows),
-          Promise.all(rows.slice(0, NOTE_LOOKUPS).map((r) => F.getDoc(ref("movi_entries", `${r.user_id}_${filmId}`)).then((s) => (s.exists() ? s.get("note") || "" : ""), () => ""))),
+          withProfiles(shown),
+          Promise.all(shown.map((r) => F.getDoc(ref("movi_entries", `${r.user_id}_${filmId}`)).then((s) => (s.exists() ? s.get("note") || "" : ""), () => ""))),
         ]);
         return withP.map((r, i) => ({ ...r, note: notes[i] || "" }));
-      });
+      }));
     },
     /**
-     * Everything that belongs to the signed-in person, in one go. `me` is null when they aren't a Movi member.
+     * Everything that belongs to the signed-in person, in one go. `me` is null when they aren't a Movi member;
+     * `following` holds the ids of the people they follow, or is null when those can't be read.
      * `stale`: the database didn't answer, and this is what Firebase kept in this browser from an earlier visit.
      */
     async getMine() {
       const uid = requireUser();
       return run(async () => {
-        const [p, mine, watch, backlog, follows] = await Promise.all([
+        const [p, mine, watch, backlog, following] = await Promise.all([
           F.getDoc(ref("movi_profiles", uid)), loadLists(uid), F.getDoc(ref("movi_watchlists", uid)), F.getDoc(ref("movi_backlogs", uid)),
-          api.getFollows(uid).catch(() => null),
+          api.followingIds(uid).catch(() => null),
         ]);
         const stale = mine.stale || [p, watch, backlog].some((s) => s.metadata.fromCache);
         // "Not found" only counts when the database itself says so.
         if (!p.exists() && p.metadata.fromCache) throw problem("No answer", "unavailable");
         return {
           me: p.exists() ? remember(toProfile(uid, data(p))) : null, rows: listRows(uid, mine.lists, mine.entries),
-          watch: watchRows(watch), backlog: backlogRows(backlog), follows, stale,
+          watch: watchRows(watch), backlog: backlogRows(backlog), following, stale,
         };
       });
     },
@@ -518,7 +596,7 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
     // ───────── watchlist ─────────
     async getWatchlist(userId) {
       if (!okId(userId) || !me()) return [];
-      return watchRows(await run(() => F.getDoc(ref("movi_watchlists", userId))));
+      return run(() => keep(`watch:${userId}`, userId === me() ? 0 : 2 * MINUTE, async () => watchRows(await one(ref("movi_watchlists", userId)))));
     },
 
     // ───────── follows (always immediate: every account is visible to members) ─────────
@@ -527,20 +605,40 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
       if (id === uid) throw new Error("You can't follow yourself");
       if (!okId(id)) throw new Error("That member could not be found");
       await createOnce(ref("movi_follows", `${uid}_${id}`), { follower: uid, followee: id, createdAt: now() });
+      drop("follow", "film:");
       return "accepted";
     },
-    async unfollow(id) { const uid = requireUser(); if (okId(id)) await remove(ref("movi_follows", `${uid}_${id}`)); },
-    async removeFollower(id) { const uid = requireUser(); if (okId(id)) await remove(ref("movi_follows", `${id}_${uid}`)); },
-    async getFollows(userId) {
+    async unfollow(id) { const uid = requireUser(); if (okId(id)) await remove(ref("movi_follows", `${uid}_${id}`)); drop("follow", "film:"); },
+    async removeFollower(id) { const uid = requireUser(); if (okId(id)) await remove(ref("movi_follows", `${id}_${uid}`)); drop("follow"); },
+    /** The ids of everyone someone follows. No names: those cost a read each. */
+    async followingIds(userId) {
+      if (!okId(userId) || !me()) return [];
+      return run(async () => (await F.getDocs(F.query(col("movi_follows"), F.where("follower", "==", userId)))).docs.map((d) => d.get("followee")));
+    },
+    /** {followers, following: how many (null when that can't be told), mine: whether you follow them (null: can't tell)} */
+    async followCounts(userId) {
+      const uid = me();
+      if (!okId(userId) || !uid) return { followers: 0, following: 0, mine: false };
+      return keep(`followcounts:${userId}`, 2 * MINUTE, async () => {
+        const count = (field) => F.getCountFromServer(F.query(col("movi_follows"), F.where(field, "==", userId))).then((s) => s.data().count, () => { offlineAnswers++; return null; });
+        const [followers, following, mine] = await Promise.all([
+          count("followee"), count("follower"), userId === uid ? false : one(ref("movi_follows", `${uid}_${userId}`)).then((s) => s.exists(), () => null),
+        ]);
+        return { followers, following, mine };
+      });
+    },
+    /** The people themselves, at most 300 each way; `kinds` when only one of the two is needed. */
+    async getFollows(userId, kinds = ["following", "followers"]) {
       if (!okId(userId) || !me()) return { following: [], followers: [] };
       return run(async () => {
-        const [out, inc] = await Promise.all([
-          F.getDocs(F.query(col("movi_follows"), F.where("follower", "==", userId))),
-          F.getDocs(F.query(col("movi_follows"), F.where("followee", "==", userId))),
-        ]);
-        const rows = (snap, key) => snap.docs.map((d) => ({ id: d.get(key), created_at: iso(data(d).createdAt) }));
-        const [following, followers] = await Promise.all([withProfiles(rows(out, "followee"), "id"), withProfiles(rows(inc, "follower"), "id")]);
-        return { following: following.filter((r) => r.profile), followers: followers.filter((r) => r.profile) };
+        const people = async (kind, by, key) => {
+          if (!kinds.includes(kind)) return [];
+          const rows = await keep(`follows:${kind}:${userId}`, 2 * MINUTE, async () =>
+            (await list(F.query(col("movi_follows"), F.where(by, "==", userId), F.limit(FOLLOWS_MAX)))).docs.map((d) => ({ id: d.get(key), created_at: iso(data(d).createdAt) })));
+          return (await withProfiles(rows, "id")).filter((r) => r.profile);
+        };
+        const [following, followers] = await Promise.all([people("following", "follower", "followee"), people("followers", "followee", "follower")]);
+        return { following, followers };
       });
     },
 
@@ -548,7 +646,7 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
     async getFeed({ userIds = null, before = null, limit = 20 } = {}) {
       if (!me()) return [];
       const older = before ? [F.where("createdAt", "<", stamps.get(before) ?? F.Timestamp.fromDate(new Date(before)))] : [];
-      const page = (...filters) => F.getDocs(F.query(col("movi_activities"), ...filters, ...older, F.orderBy("createdAt", "desc"), F.limit(limit)));
+      const page = (...filters) => list(F.query(col("movi_activities"), ...filters, ...older, F.orderBy("createdAt", "desc"), F.limit(limit)));
       return run(async () => {
         let docs;
         if (userIds) {
@@ -568,12 +666,13 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
       const uid = requireUser();
       if (!okId(id)) return;
       await createOnce(ref("movi_likes", `${id}_${uid}`), { activityId: id, uid, createdAt: now() });
+      myLikes.set(id, true);
     },
-    async unlike(id) { const uid = requireUser(); if (okId(id)) await remove(ref("movi_likes", `${id}_${uid}`)); },
+    async unlike(id) { const uid = requireUser(); if (!okId(id)) return; await remove(ref("movi_likes", `${id}_${uid}`)); myLikes.set(id, false); },
     async getComments(activityId) {
       if (!okId(activityId) || !me()) return [];
       return run(async () => {
-        const snap = await F.getDocs(F.query(col("movi_comments"), F.where("activityId", "==", activityId), F.orderBy("createdAt")));
+        const snap = await list(F.query(col("movi_comments"), F.where("activityId", "==", activityId), F.orderBy("createdAt")));
         return withProfiles(snap.docs.map((d) => ({ id: d.id, activity_id: activityId, user_id: d.get("uid"), body: d.get("body"), created_at: iso(data(d).createdAt) })));
       });
     },
@@ -593,7 +692,7 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
     async getNotifications(limit = 50) {
       const uid = requireUser();
       return run(async () => {
-        const snap = await F.getDocs(F.query(col("movi_notifications"), F.where("uid", "==", uid), F.orderBy("createdAt", "desc"), F.limit(limit)));
+        const snap = await list(F.query(col("movi_notifications"), F.where("uid", "==", uid), F.orderBy("createdAt", "desc"), F.limit(limit)));
         const rows = snap.docs.map((d) => {
           const n = data(d);
           return { id: d.id, user_id: n.uid, actor_id: n.actor, kind: n.kind, activity_id: n.activityId ?? null, film_id: n.filmId ?? null, body: n.body || "", read: !!n.read, created_at: iso(n.createdAt) };
@@ -625,7 +724,7 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
     async getRecsForMe() {
       const uid = requireUser();
       return run(async () => {
-        const snap = await F.getDocs(F.query(col("movi_recs"), F.where("to", "==", uid), F.orderBy("createdAt", "desc"), F.limit(100)));
+        const snap = await list(F.query(col("movi_recs"), F.where("to", "==", uid), F.orderBy("createdAt", "desc"), F.limit(100)));
         return withProfiles(snap.docs.map((d) => ({ id: d.id, from_user: d.get("from"), to_user: uid, film_id: d.get("filmId"), message: d.get("message") || "", created_at: iso(data(d).createdAt) })), "from_user");
       });
     },

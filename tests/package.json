@@ -4,6 +4,7 @@
   "scripts": {
     "unit": "node unit.mjs",
     "e2e:saves": "node e2e-saves.cjs",
+    "e2e:reads": "node e2e-reads.cjs",
     "e2e:load": "node e2e-load.cjs",
     "e2e:phone": "node e2e-phone.cjs",
     "e2e:play": "node e2e-play.cjs",

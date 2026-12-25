@@ -91,7 +91,7 @@ export async function renderPeople(view) {
 const picked = new Set();
 export async function renderTogether(view) {
   view.innerHTML = `<div class="list-head"><div><h1>Watch together</h1><p class="sub-line">Pick who's watching to find films none of you have seen. Someone without an account? <a class="linkish" href="#/night">Movie night</a> works by link.</p></div></div><div id="tbox">${spinnerHTML()}</div>`;
-  const { following } = await api.getFollows(S.me.id);
+  const { following } = await api.getFollows(S.me.id, ["following"]);
   const friends = following.filter((f) => f.profile);
   const box = $("#tbox");
   if (!box) return;

@@ -57,11 +57,12 @@ export async function openFilm(id) {
   openLayer("#sheet", sheetHTML(film(id)));
   $("#sheet .panel").scrollTop = 0;
   bindDetails(id);
+  const friends = S.me ? loadFriendRows().then(() => friendRowsFor(id)).catch(() => []) : [];
   const [det, stats, others] = await Promise.all([
     details(id),
     api.filmStats([id]).catch(() => null),
-    api.rankingsForFilm(id).catch(() => null),
-    S.me ? loadFriendRows().catch(() => []) : null,
+    api.rankingsForFilm(id, friends).catch(() => null),
+    friends,
   ]);
   if (current !== token) return;
   Object.assign(current, { det, stats: stats?.get(id) || null, others: others || [], unknown: !stats && !others });
