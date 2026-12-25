@@ -270,3 +270,24 @@ test("a film both ranked is something they agree on or not, never both", () => {
   }
   assert.deepEqual(agreeOrNot([]), { agree: [], clash: [] });
 });
+
+// ---------- "More like this" ----------
+const { sameSeries, likeness, genreWeights } = await import("../docs/js/model.js");
+test("films of one series are known by their titles", () => {
+  for (const [a, b] of [["Alien", "Aliens"], ["Toy Story", "Toy Story 2"], ["The Godfather", "The Godfather Part II"], ["Jaws", "Jaws 2"], ["It", "It Chapter Two"], ["Dune", "Dune"], ["Rocky", "Rocky Balboa"],
+    ["Harry Potter and the Goblet of Fire", "Harry Potter and the Half-Blood Prince"], ["Ice Age", "Ice Age: The Meltdown"], ["Amélie", "Amelie"]]) assert.ok(sameSeries(a, b) && sameSeries(b, a), `${a}, ${b}`);
+  for (const [a, b] of [["Up", "Up in the Air"], ["Her", "Hero"], ["It", "It's a Wonderful Life"], ["The Notebook", "The Nun"], ["Good Will Hunting", "Good Bye, Lenin!"], ["Once", "Once Upon a Time in America"], ["The Thing", "The Theory of Everything"], ["!!!", "???"]]) assert.ok(!sameSeries(a, b) && !sameSeries(b, a), `${a}, ${b}`);
+});
+test("a genre few films have counts for more than one that most have", () => {
+  const names = ["Drama", "Teen", "Animated", "Action", "Independent"];
+  const f = (title, g, pop = 50, year = 2007) => ({ title, g, pop, year });
+  const films = [...Array(600).fill(f("a", [0])), ...Array(300).fill(f("b", [3])), ...Array(70).fill(f("c", [2])), ...Array(25).fill(f("d", [1])), ...Array(5).fill(f("e", [4]))];
+  const w = genreWeights(films, names);
+  assert.ok(w[1] > w[3] && w[3] > w[0] && w[4] < w[0], w.join());
+  const seed = f("Superbad", [1, 0]);
+  const by = (a, b) => likeness(seed, a, w) > likeness(seed, b, w);
+  assert.ok(by(f("Mean Girls", [1, 3]), f("Big Hit", [0, 3], 100)), "teen films before a famous drama");
+  assert.ok(by(f("Plain", [0]), f("Cartoon", [0, 2], 100)), "a drama before a cartoon with drama in it");
+  assert.equal(likeness(seed, f("Nothing", [3]), w), null);
+  assert.ok(Number.isFinite(likeness(f("No year", [0], 5, 0), seed, w)));
+});

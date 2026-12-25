@@ -81,8 +81,11 @@ export function refreshMarks(root) {
     card.insertAdjacentHTML("afterbegin", now);
   });
 }
+/** What makes a link open a film: here with a click (app.js), in a tab of its own with Cmd or Ctrl held or the middle button. */
+export const toFilm = (id) => `href="#/film/${id}" data-film="${id}"`;
+
 export function cardHTML(f, { acts = "", label = "" } = {}) {
-  return `<article class="card">${markHTML(f.id)}<button class="hit" data-film="${f.id}" aria-label="${esc(titleYear(f))}">${posterHTML(f)}<div class="meta"><div class="t">${esc(f.title)}</div><div class="y">${label || yearText(f) || "Year unknown"}</div></div></button>${acts}</article>`;
+  return `<article class="card">${markHTML(f.id)}<a class="hit" ${toFilm(f.id)} aria-label="${esc(titleYear(f))}">${posterHTML(f)}<div class="meta"><div class="t">${esc(f.title)}</div><div class="y">${label || yearText(f) || "Year unknown"}</div></div></a>${acts}</article>`;
 }
 
 /** How far down the page that is about to be drawn will be scrolled (set in app.js): enough of a long list is drawn for that. */
@@ -108,20 +111,23 @@ export function drawInParts(el, items, html, { first = 60, height = 80 } = {}) {
   el.partly.observe(end);
 }
 
-export const railHTML = (films, opts) => `<div class="rail">${films.map((f) => cardHTML(f, opts?.(f))).join("")}</div>`;
+/** A row that goes on to the right. Its arrows are for a mouse, which can't swipe (mouse.js); keys go from film to film. */
+export const railHTML = (films, opts) => `<div class="rail-box"><div class="rail">${films.map((f) => cardHTML(f, opts?.(f))).join("")}</div><button class="rail-go back" tabindex="-1" aria-label="Back along the row">${ICON.chevron}</button><button class="rail-go on" tabindex="-1" aria-label="Further along the row">${ICON.chevron}</button></div>`;
 
 export const sectionHTML = (title, sub, body, link = "") =>
   `<section class="section"><div class="section-head"><div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ""}</div>${link}</div>${body}</section>`;
 
-export const emptyHTML = ({ title, text = "", action = "" }) => `<div class="empty"><h2>${title}</h2>${text ? `<p>${text}</p>` : ""}${action}</div>`;
+/** `page`: it is all there is on the page, so its title is the page's heading. */
+export const emptyHTML = ({ title, text = "", action = "", page = false }) => `<div class="empty">${page ? `<h1>${title}</h1>` : `<h2>${title}</h2>`}${text ? `<p>${text}</p>` : ""}${action}</div>`;
 
 export const thisDevice = () => (matchMedia("(pointer: coarse)").matches ? "phone" : "computer");
 
 /** A page that couldn't be shown, in words for whoever is reading it. "Try again" is handled in app.js. */
-export function problemHTML(e, { title = "", text = "", extra = "" } = {}) {
+export function problemHTML(e, { title = "", text = "", extra = "", page = false } = {}) {
   const off = navigator.onLine === false;
   const later = e?.code === "unavailable" || off;
   return emptyHTML({
+    page,
     title: title || (off ? "You're offline" : later ? "This can't be reached right now" : "Something went wrong"),
     text: esc(text || (off ? `This page needs a connection. Your own lists still open, and anything you save is kept on this ${thisDevice()} until you're back.`
       : later ? "Movi's database isn't answering. Nothing you saved is lost. Try again in a minute."
@@ -250,6 +256,18 @@ export function closeLayer(id) {
   if (el.hidden || closing.has(el.id)) return;
   hideLayer(el, unlockIfClear);
   restoreFocus(id);
+}
+
+/** The Tab key goes round inside what is open on top (a film, a dialog, a ranking), never into the page behind it. */
+export function tabInside(e) {
+  const box = ["#flow", "#modal", "#sheet"].map((id) => $(id)).find((el) => !el.hidden && !closing.has(el.id));
+  const stops = box ? [...box.querySelectorAll("a[href], button, input, select, textarea, summary")].filter((el) => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length) : [];
+  if (!stops.length) return;
+  const at = document.activeElement, first = stops[0], last = stops.at(-1);
+  const to = !box.contains(at) ? (e.shiftKey ? last : first) : e.shiftKey && at === first ? last : !e.shiftKey && at === last ? first : null;
+  if (!to) return;
+  e.preventDefault();
+  to.focus();
 }
 
 export function spinnerHTML(text = "") {

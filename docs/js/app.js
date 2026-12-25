@@ -3,14 +3,14 @@ import { loadStart, loadFilms, filmsLoaded, allFilmsHere, trimFilms, fetchAhead,
 import { initApi, api } from "./api/index.js";
 import { S, rankedIds, removeBacklog, rememberReturn, loadSession, refreshSession, clearSession, signedIn, guestHas, addWatch, removeWatch, skipFilm, removeRanking, follow, unfollow, removeFollower, refreshUnread } from "./state.js";
 import { flush, saveStatus, forgetOutbox, forgetGuest } from "./saves.js";
-import { fillMissingPosters, refreshMarks, avatarHTML, closeModal, modalOpen, confirmDialog, spinnerHTML, emptyHTML, problemHTML, withTransition, thisDevice, onBackPress, goal } from "./ui.js";
+import { fillMissingPosters, refreshMarks, tabInside, titleYear, avatarHTML, closeModal, modalOpen, confirmDialog, spinnerHTML, emptyHTML, problemHTML, withTransition, thisDevice, onBackPress, goal } from "./ui.js";
 import { openFilm, openWaiting, closeFilm, refreshFilm, refreshFilmPoster, recommendDialog, shareFilm, sheetFilmId } from "./film-sheet.js";
 import { startRank, startQueue, cancelRank, flowActive, flowAction, flowKey, quickAdd, quickPick, requireMe, requireKeep, setFlowDoneHandler } from "./rank-flow.js";
 import { keepOffline } from "./offline.js";
 import { refreshStrip } from "./play-strip.js";
 import { runMatch, addReviewed, clearReview } from "./views/torank.js";
 import { renderFeed, feedMore, toggleLike, toggleComments, deleteComment, followBtnHTML } from "./views/feed.js";
-import { renderDiscover, renderDiscoverFrame, renderSearch, fillSearch, moreResults, refreshQuick, shuffleQuick } from "./views/discover.js";
+import { renderDiscover, renderDiscoverFrame, renderSearch, fillSearch, searchAgain, moreResults, refreshQuick, shuffleQuick } from "./views/discover.js";
 import { renderLists } from "./views/lists.js";
 import { renderProfile, showFollows, shareProfile } from "./views/profile.js";
 import { renderLeaderboard, renderNotifications, renderPeople, renderTogether } from "./views/social.js";
@@ -51,7 +51,7 @@ const ROUTES = {
   keep: { ...later(() => import("./views/keep.js"), "renderKeep", "lists", "Keep your films"), keep: true },
   welcome: { guest: true, nav: "", light: () => true, render: (v) => renderWelcome(v), early: (v) => renderWelcome(v), films: () => fillWelcomeStage() },
   join: { nav: "", light: () => true, render: (v) => renderJoin(v) },
-  trouble: { nav: "", light: () => true, render: (v) => { v.innerHTML = problemHTML({ code: "unavailable" }, { title: "Your account can't be reached right now", text: "Nothing is lost: your lists are in your account. You can search and browse films in the meantime.", extra: `<a class="btn" href="#/discover">Browse films</a>` }); } },
+  trouble: { nav: "", light: () => true, render: (v) => { v.innerHTML = problemHTML({ code: "unavailable" }, { page: true, title: "Your account can't be reached right now", text: "Nothing is lost: your lists are in your account. You can search and browse films in the meantime.", extra: `<a class="btn" href="#/discover">Browse films</a>` }); } },
   u: { nav: "profile", render: (v, a) => renderProfile(v, decodeURIComponent(a[0] || ""), a[1]), early: (v, a) => renderProfile(v, decodeURIComponent(a[0] || ""), a[1]) },
 };
 
@@ -63,8 +63,42 @@ function parse(hash = location.hash) {
 }
 
 let current = null;
+// ---------------- The tab's title ----------------
+// Says which page or film is open, for whoever has several tabs, looks through their history or keeps a bookmark. A
+// screen reader is told of a new page too: nothing else says that it changed.
+const SITE = document.title;
+function pageTitle() {
+  if (current.name === "welcome") return "";
+  if (current.name === "search") {
+    const p = parse(pageHash || "").params, what = [p.get("q"), p.get("genre"), p.get("decade") && `${p.get("decade")}s`].filter(Boolean).join(", ");
+    return what ? `${what}: search` : "Search";
+  }
+  const own = { discover: "Discover", night: "Movie night", daily: "Daily Five" }[current.name];      // (their headings change as one goes)
+  if (own) return own;
+  const h = view().querySelector("h1")?.cloneNode(true);
+  h?.querySelectorAll(".tag").forEach((x) => x.remove());
+  return h?.textContent.trim() || "";
+}
+function nameTab({ say = false } = {}) {
+  if (!current && sheetFilmId() == null) return;
+  const id = sheetFilmId(), page = id == null || film(id).missing;
+  const what = page ? pageTitle() : titleYear(film(id));
+  const title = what ? `${what} · Movi` : SITE;
+  if (document.title === title) return;
+  document.title = title;
+  if (say && page) $("#said").textContent = what || "Movi";
+}
+
 // The address of the page that is drawn. An open film has an address of its own on top of it.
 let pageHash = null;
+// The search screen keeps its address in step with what is searched for (views/discover.js).
+document.addEventListener("movi:address", (e) => {
+  if (current?.name !== "search" || !/^#\/?search/.test(location.hash)) return;
+  if (location.hash !== e.detail) try { history.replaceState(history.state, "", e.detail); } catch { return; }      // (browsers allow only so many a minute)
+  pageHash = e.detail;
+  if (early) early.raw = parse().raw;
+  nameTab();
+});
 const filmIn = (hash) => { const m = /^#\/film\/(\d+)/.exec(hash); return m ? Number(m[1]) : null; };
 async function route({ back = false } = {}) {
   const id = filmIn(location.hash);
@@ -72,7 +106,8 @@ async function route({ back = false } = {}) {
   // A film opens on top of a page: the one that is there, or the one that lay under it when they go back to it.
   if (!current || current.name === "join") drawUnder(pageHash || (signedIn() ? "#/feed" : "#/discover"));
   if (!isFilmId(id) || filmIn(location.hash) !== id) return;
-  const opened = openFilm(id);
+  const opened = openFilm(id).finally(nameTab);
+  nameTab();
   // (A computer shows the page around the film.)
   if (waiting && matchMedia("(min-width: 861px)").matches) opened.then(uncover);
 }
@@ -141,8 +176,9 @@ async function draw(c, keepScroll = false, backTo = 0) {
       await r.render(v, c.args, c.params);
     } catch (e) {
       if (e.code !== "unavailable") console.error(e);
-      if (drawn === c) v.innerHTML = problemHTML(e);
+      if (drawn === c) v.innerHTML = problemHTML(e, { page: true });
     }
+    if (drawn === c) nameTab({ say: !keepScroll && booted });
   };
   if (tabSwitch) return withTransition(render);
   if (!keepScroll) v.innerHTML = spinnerHTML();
@@ -190,6 +226,7 @@ function showKept(k) {
   renderShell(ROUTES[k.name].nav);
   view().classList.remove("enter");
   view().replaceChildren(...k.nodes);
+  nameTab({ say: true });
   softRefresh();
   scrollTo(0, visited.get(at)?.y || 0);
 }
@@ -221,7 +258,7 @@ window.addEventListener("hashchange", () => {
     // Still on the same page: another film on top of it, or back to the page itself, which is exactly as it was.
     if (film != null) return void route();
     if (sheetFilmId() != null) closeFilm();
-    if (location.hash === pageHash) return uncover();
+    if (location.hash === pageHash) { nameTab(); return uncover(); }
   }
   if (sheetFilmId() != null) closeFilm();
   leavePage();
@@ -242,10 +279,12 @@ window.addEventListener("hashchange", () => {
 function showFilm(id) {
   if (!isFilmId(id)) return;
   if (sheetFilmId() !== id) history.pushState({ n: at, film: id, depth: (history.state?.depth || 0) + 1 }, "", `#/film/${id}`);
-  openFilm(id);
+  openFilm(id).finally(nameTab);
+  nameTab();
 }
 function closeFilmView() {
   closeFilm();
+  nameTab();
   uncover();
   const depth = history.state?.depth;
   if (depth) { closingAll = true; history.go(-depth); }
@@ -525,6 +564,8 @@ async function tryAgain() {
 }
 
 document.addEventListener("click", (e) => {
+  // With Cmd, Ctrl or Shift held the browser opens a link in a tab or window of its own.
+  if ((e.metaKey || e.ctrlKey || e.shiftKey) && e.target.closest("a[href]")) return;
   const a = e.target.closest("[data-act]");
   if (a && !a.disabled) {
     e.preventDefault();
@@ -539,11 +580,14 @@ document.addEventListener("click", (e) => {
     showFilm(Number(f.dataset.film));
     return;
   }
+  // "Search" on the search page itself: back up to the field, with the search as it is.
+  if (current?.name === "search" && e.target.closest('a[href="#/search"]')) { e.preventDefault(); scrollTo(0, 0); searchAgain(); return; }
   const q = e.target.closest('a[href="#quick"]');
   if (q) { e.preventDefault(); $("#quick")?.scrollIntoView({ behavior: "smooth" }); }
 });
 
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Tab") return tabInside(e);
   if (flowKey(e)) return;
   if (e.key !== "Escape") return;
   if (modalOpen()) closeModal();
@@ -568,9 +612,10 @@ async function drawEarly() {
   renderShell(ROUTES[name].nav);
   if (asked === "film") openWaiting();
   await ROUTES[name].early(view(), args, params);
+  nameTab();
 }
 const filmsFailed = () => {
-  view().innerHTML = problemHTML({ code: "unavailable" }, { title: navigator.onLine === false ? "You're offline" : "The films couldn't be loaded", text: "Check your connection and try again. Everything you ranked and saved is safe." });
+  view().innerHTML = problemHTML({ code: "unavailable" }, { page: true, title: navigator.onLine === false ? "You're offline" : "The films couldn't be loaded", text: "Check your connection and try again. Everything you ranked and saved is safe." });
 };
 async function boot() {
   const start = loadStart();
@@ -605,12 +650,14 @@ async function boot() {
     renderShell(ROUTES[early.name].nav);
     if (filmIn(location.hash) != null) { current = null; await route(); } else await ROUTES[early.name].films?.();
   } else await route();
+  const coarse = matchMedia("(pointer: coarse)").matches;
+  if (!coarse) import("./mouse.js").catch(() => {});
   // The rest of the core comes once the first screen stands, or with the first touch: searching needs it.
   const rest = () => {
     clearTimeout(soon);
     removeEventListener("pointerdown", rest, true);
     loadFilms().catch(() => {});
-    if (matchMedia("(pointer: coarse)").matches) import("./swipe-close.js").then((m) => m.watchSwipes({ closeFilm: closeFilmView })).catch(() => {});
+    if (coarse) import("./swipe-close.js").then((m) => m.watchSwipes({ closeFilm: closeFilmView })).catch(() => {});
   };
   const soon = setTimeout(rest, 3000);
   addEventListener("pointerdown", rest, true);

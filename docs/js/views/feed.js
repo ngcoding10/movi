@@ -3,7 +3,7 @@ import { film } from "../films.js";
 import { BUCKETS, streaks, goalProgress } from "../model.js";
 import { api } from "../api/index.js";
 import { S, followingIds, myRows, scoreOf, isWatch } from "../state.js";
-import { posterHTML, avatarHTML, nameHTML, scoreHTML, emptyHTML, problemHTML, userRowHTML, demoTag, withTransition, yearText } from "../ui.js";
+import { posterHTML, toFilm, avatarHTML, nameHTML, scoreHTML, emptyHTML, problemHTML, userRowHTML, demoTag, withTransition, yearText } from "../ui.js";
 import { dailyTileHTML } from "../play-strip.js";
 
 let feedTab = "following";
@@ -80,18 +80,18 @@ export function postHTML(a) {
   if (!f || !p) return "";
   const mine = a.user_id === S.me?.id;
   const verb = a.kind === "ranked"
-    ? `ranked <a class="ftitle" data-film="${f.id}" href="#/film/${f.id}">${esc(f.title)}</a>`
-    : `wants to watch <a class="ftitle" data-film="${f.id}" href="#/film/${f.id}">${esc(f.title)}</a>`;
+    ? `ranked <a class="ftitle" ${toFilm(f.id)}>${esc(f.title)}</a>`
+    : `wants to watch <a class="ftitle" ${toFilm(f.id)}>${esc(f.title)}</a>`;
   const meta = a.kind === "ranked" && a.bucket ? `<small>${BUCKETS[a.bucket].short}${f.year ? ` · ${f.year}` : ""}</small>` : `<small>${yearText(f)}</small>`;
   const myS = scoreOf(f.id);
   const saveBtn = !mine && !myS
     ? `<button class="pbtn ${isWatch(f.id) ? "on" : ""}" data-act="${isWatch(f.id) ? "unwatch" : "watch"}" data-id="${f.id}" aria-label="Watchlist">${ICON.bookmark}<span>${isWatch(f.id) ? "Saved" : "Save"}</span></button>`
     : myS && !mine ? `<span class="pmine">You: ${scoreHTML(myS.score)}</span>` : "";
   return `<article class="post ${a.note ? "" : "compact"}" data-post="${esc(a.id)}">
-    <header>${avatarHTML(p, 42)}<div class="pwho">${nameHTML(p)} ${demoTag(p)}<span class="pverb">${verb}</span>${meta}</div>
+    <header>${avatarHTML(p, 42)}<div class="pwho">${nameHTML(p)} ${demoTag(p)} <span class="pverb">${verb}</span>${meta}</div>
       <span class="ptime">${timeAgo(a.created_at)}</span></header>
     <div class="pbody">
-      <button class="pposter" data-film="${f.id}" aria-label="${esc(f.title)}">${posterHTML(f, "s")}</button>
+      <a class="pposter" ${toFilm(f.id)} aria-label="${esc(f.title)}">${posterHTML(f, "s")}</a>
       <div class="ptext">${a.kind === "ranked" ? `<div class="pscore">${scoreHTML(a.score, "lg")}</div>` : ""}${a.note ? `<p>“${esc(a.note)}”</p>` : ""}</div>
     </div>
     <footer>

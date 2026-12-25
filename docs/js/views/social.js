@@ -3,7 +3,7 @@ import { film, allFilms, genres } from "../films.js";
 import { genreAffinity } from "../model.js";
 import { api } from "../api/index.js";
 import { S, followingIds, myRows, refreshUnread, reloadFollows } from "../state.js";
-import { avatarHTML, emptyHTML, problemHTML, spinnerHTML, userRowHTML, userHref, posterHTML, cardHTML, demoTag, withTransition, yearText } from "../ui.js";
+import { avatarHTML, emptyHTML, problemHTML, spinnerHTML, userRowHTML, userHref, posterHTML, cardHTML, toFilm, demoTag, withTransition, yearText } from "../ui.js";
 import { followBtnHTML } from "./feed.js";
 import { sample, softmax } from "../variety.js";
 
@@ -51,8 +51,7 @@ export async function renderNotifications(view) {
     ${items.length ? `<div class="notes">${items.map((n) => {
       const a = n.actor;
       if (!a || !NOTE_TEXT[n.kind]) return "";
-      const target = n.film_id != null ? `data-film="${n.film_id}"` : "";
-      const right = n.kind === "follow" ? followBtnHTML(a) : n.film_id != null && film(n.film_id) ? `<button class="nposter" ${target} aria-label="${esc(film(n.film_id).title)}">${posterHTML(film(n.film_id), "s")}</button>` : "";
+      const right = n.kind === "follow" ? followBtnHTML(a) : n.film_id != null && film(n.film_id) ? `<a class="nposter" ${toFilm(n.film_id)} aria-label="${esc(film(n.film_id).title)}">${posterHTML(film(n.film_id), "s")}</a>` : "";
       return `<div class="note-row ${n.read ? "" : "unread"}"><a href="${userHref(a)}">${avatarHTML(a, 40)}</a>
         <div><a class="uname" href="${userHref(a)}">${esc(a.display_name || a.username)}</a> ${NOTE_TEXT[n.kind](n)}<small>${timeAgo(n.created_at)}</small></div>${right}</div>`;
     }).join("")}</div>` : emptyHTML({ title: "No notifications yet", text: "Likes, comments, follows and recs show up here." })}`;
@@ -83,7 +82,7 @@ export async function renderPeople(view) {
   const box = $("#pbox");
   if (!box) return;
   box.innerHTML = suggest.length
-    ? `<h2 class="h2m">Suggested</h2><div class="ulist">${suggest.map(({ p, common }) => userRowHTML(p, followBtnHTML(p), common ? `${common} films in common` : `${p.ranked_count} ranked`)).join("")}</div>`
+    ? `<h2 class="h2m">Suggested</h2><div class="ulist">${suggest.map(({ p, common }) => userRowHTML(p, followBtnHTML(p), common ? `${common} film${common === 1 ? "" : "s"} in common` : `${p.ranked_count} ranked`)).join("")}</div>`
     : emptyHTML({ title: "You're following everyone", text: "Invite friends to grow your feed." });
 }
 

@@ -2,7 +2,7 @@
 // friend, who plays the same five first and then sees where the two of them agree. See play.js for the links.
 import { $, esc, ICON } from "../util.js";
 import { film, ensureFilms, artwork } from "../films.js";
-import { posterHTML, titleYear, yearText, problemHTML, whenShown } from "../ui.js";
+import { posterHTML, toFilm, titleYear, yearText, problemHTML, whenShown } from "../ui.js";
 import { PAIRS, todayNumber, themeOf, dateOfDay, pairsOf, validPicks, agreement, dailyStreak, dailyDays, saveDaily, dailyFriends, saveFriend, unpackName, packName, playName } from "../play.js";
 import { linkTo, myName, send, nameFieldHTML, bindNameField } from "../share.js";
 import { S } from "../state.js";
@@ -113,7 +113,7 @@ function showResult(view, n, pairs) {
   const streak = dailyStreak(days, today);
   const row = (pair, i) => {
     const p = mine[i];
-    const thumb = (id, k) => `<button class="dthumb ${p === "2" ? "" : p === String(k) ? "won" : "lost"}" data-film="${id}" aria-label="${esc(titleYear(film(id)))}">${posterHTML(film(id), "s")}</button>`;
+    const thumb = (id, k) => `<a class="dthumb ${p === "2" ? "" : p === String(k) ? "won" : "lost"}" ${toFilm(id)} aria-label="${esc(titleYear(film(id)))}">${posterHTML(film(id), "s")}</a>`;
     const them = friends.map((f) => {
       const t = f.picks[i], same = p !== "2" && t === p;
       return `<span class="tag ${same ? "same" : ""}">${esc(f.name)}: ${t === "2" ? "hasn't seen them" : same ? "same" : esc(titleOf(pair, t))}</span>`;
@@ -129,7 +129,7 @@ function showResult(view, n, pairs) {
     ${S.me || playName() ? "" : nameFieldHTML()}
     ${friends.length > 1 ? `<p class="muted center-t">${friends.slice(1).map((f) => `${esc(f.name)}: ${f.same} of ${f.both}`).join(" · ")}</p>` : ""}
     <ol class="dlist">${pairs.map(row).join("")}</ol>
-    <p class="muted small center-t">Tap a film to rank it or save it.</p>
+    <p class="muted small center-t">Open a film to rank it or save it.</p>
     <div class="panel-card streak"><span class="flame ${streak ? "on" : ""}">${ICON.flame}</span><div><b>${streak === 1 ? "Day one of your streak" : streak ? `${streak} days in a row` : "No streak yet"}</b><small>${days[today] ? `Tomorrow: ${esc(themeOf(today + 1))}, in <span id="d-left">${untilTomorrow()}</span>` : `Today's five are waiting: ${esc(themeOf(today))}`}</small></div>
       ${days[today] ? "" : `<a class="btn sm primary" href="#/daily">Play</a>`}
       ${week.length > 1 ? `<nav class="week-days" aria-label="The last days">${week.map(day).join("")}</nav>` : ""}</div>

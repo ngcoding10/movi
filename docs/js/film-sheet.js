@@ -1,7 +1,7 @@
 import { $, esc, ICON, toast, copyText, today } from "./util.js";
-import { film, isFilmId, ensureFilms, details, wikipediaSummary, genreNames, artwork, allFilms } from "./films.js";
+import { film, isFilmId, ensureFilms, details, wikipediaSummary, genreNames, genres, artwork, allFilms } from "./films.js";
 import { posterGround } from "./title-poster.js";
-import { BUCKETS, recScore, genreAffinity } from "./model.js";
+import { BUCKETS, recScore, genreAffinity, genreWeights, likeness } from "./model.js";
 import { api } from "./api/index.js";
 import { sample, softmax } from "./variety.js";
 import { S, scoreOf, isWatch, rankedCount, followingIds, loadFriendRows, friendRowsFor, myRows, updateDetails, rankedIds } from "./state.js";
@@ -14,16 +14,15 @@ let current = null;
 export function similarFilms(seed, limit = 14, { vary = false } = {}) {
   const taken = new Set([seed.id, ...rankedIds(), ...S.skip]);
   const out = [];
-  const films = allFilms();
-  for (let i = 0; i < Math.min(films.length, 6000); i++) {
-    const f = films[i];
-    if (taken.has(f.id) || !f.g.length) continue;
-    const overlap = f.g.filter((g) => seed.g.includes(g)).length;
-    if (!overlap) continue;
-    out.push([f.pop / 20 + overlap * 2.5 - (seed.year ? Math.abs(f.year - seed.year) / 12 : 0), f]);
+  const films = allFilms().slice(0, 6000);
+  const weights = genreWeights(films, genres());
+  for (const f of films) {
+    if (taken.has(f.id)) continue;
+    const like = likeness(seed, f, weights);
+    if (like != null) out.push([like, f]);
   }
   out.sort((a, b) => b[0] - a[0]);
-  if (vary) return sample(softmax(out.slice(0, limit * 6)), limit);
+  if (vary) return sample(softmax(out.slice(0, limit * 4), 1), limit);
   return out.slice(0, limit).map((x) => x[1]);
 }
 

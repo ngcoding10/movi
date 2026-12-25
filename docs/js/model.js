@@ -1,4 +1,4 @@
-import { ICON } from "./util.js";
+import { ICON, norm } from "./util.js";
 import { film, genreNames, genreFreq } from "./films.js";
 
 export const BUCKETS = {
@@ -77,6 +77,39 @@ export function genreAffinity(rows, genreCount) {
     for (const g of film(r.film_id).g) a[g] += w;
   }
   return a;
+}
+
+// ---------- Films like another ----------
+/** What each genre says about a film: one that few have ("Slasher") a lot, one that most have ("Drama") hardly anything. */
+export function genreWeights(films, names) {
+  const n = new Array(names.length).fill(1);
+  for (const f of films) for (const g of f.g) n[g]++;
+  // (Drawn films go with drawn films. How a film was paid for says nothing about what it is like.)
+  return n.map((x, g) => (names[g] === "Independent" ? 0.3 : Math.max(0.3, 0.5 + Math.log(films.length / x)) * (names[g] === "Animated" ? 2 : 1)));
+}
+
+const SMALL = new Set(["the", "a", "an", "and", "of", "in", "to", "for", "on", "with", "part", "chapter", "episode"]);
+const bare = (title) => title.replace(/^(the|an?) /i, "");
+/** The same series, going by the titles: "Alien" and "Aliens", "Jaws" and "Jaws 2", two that start with "Harry Potter". */
+export function sameSeries(a, b) {
+  a = bare(a); b = bare(b);
+  if (a.slice(0, 2).toLowerCase() !== b.slice(0, 2).toLowerCase()) return false;      // (nearly all of them: quick)
+  const x = norm(a).split(" "), y = norm(b).split(" ");
+  let n = 0;
+  while (n < x.length && n < y.length && x[n].replace(/s$/, "") === y[n].replace(/s$/, "")) n++;
+  const shared = x.slice(0, n).filter((w) => !SMALL.has(w));
+  if (!shared.length || shared.length > 1 || n < Math.min(x.length, y.length)) return shared.length > 1;
+  const next = x[n] || y[n];
+  return !next || shared[0].length > 4 || /^(\d+|[ivx]+|part|chapter)$/.test(next);
+}
+
+/** How well `f` goes with `seed`, best first when sorted down; null when they have no genre in common. */
+export function likeness(seed, f, weights) {
+  const both = f.g.filter((g) => seed.g.includes(g));
+  if (!both.length) return null;
+  const sum = (gs) => gs.reduce((t, g) => t + weights[g], 0);
+  const like = sum(both) / Math.sqrt(sum(seed.g) * sum(f.g));
+  return like * 10 + f.pop / 25 - (seed.year && f.year ? Math.abs(f.year - seed.year) / 20 : 0) + (like > 0.35 && sameSeries(seed.title, f.title) ? 3 : 0);
 }
 
 export function tasteStats(rows) {

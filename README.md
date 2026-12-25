@@ -116,6 +116,7 @@ docs/
   js/listlink.js      the link that holds a visitor's whole list (#/keep), for when their browser deletes it
   js/play.js          Daily Five, movie night, share cards: what their links look like and what the browser remembers
   js/share.js         sends a link; js/card.js draws a share card; js/play-strip.js leads to all three
+  js/mouse.js         arrows on the rows and search keys (computers only); js/swipe-close.js pulls a film page down (phones only)
   js/variety.js       keeps suggestion rows fresh between visits
   js/film-sheet.js    film page, watch details, recommend, share
   js/views/           feed, discover/search, lists, profile, social, account; daily, night and top (fetched when opened)
@@ -136,6 +137,7 @@ cd docs && python3 -m http.server 8765        # in one terminal
 cd tests && npm install
 npm run e2e:demo                              # full demo-mode walkthrough in a browser
 npm run e2e:torank                            # To rank: paste a list, review, add a series, rank the queue
+npm run e2e:computer                          # on a computer: searches in the address, films in their own tab, titles, keys, rows with a mouse
 npm run e2e:catalogue                         # the big catalogue: search, saved films, pictures with and without ads, hostile data, missing files
 npm run e2e:load                              # opening at once on a second visit, without a connection, after a change to the site; long lists; thumbs
 npm run e2e:phone                             # the Back button, coming back to where you were, films that can't be loaded

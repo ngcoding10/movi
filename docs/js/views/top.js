@@ -3,7 +3,7 @@
 import { $, esc, ICON, toast } from "../util.js";
 import { film, ensureFilms, genreNames, isFilmId } from "../films.js";
 import { S, myRows, rankedIds, scoreOf, isWatch } from "../state.js";
-import { posterHTML, scoreHTML, yearText, titleYear, emptyHTML, problemHTML } from "../ui.js";
+import { posterHTML, toFilm, scoreHTML, yearText, titleYear, emptyHTML, problemHTML } from "../ui.js";
 import { packFilms, unpackFilms, packName, unpackName, playName, yearToShow, sameOrder } from "../play.js";
 import { linkTo, myName, send, nameFieldHTML, bindNameField } from "../share.js";
 
@@ -81,7 +81,7 @@ export async function renderTop(view, args = []) {
   const ids = unpackFilms(args[0]).filter(isFilmId).slice(0, 10);
   const name = unpackName(args[2]);
   const year = /^(20\d\d)\.(\d{1,5})$/.exec(args[1] || "");
-  if (!ids.length) { view.innerHTML = emptyHTML({ title: "This link isn't complete", text: "Ask your friend to send it again.", action: `<a class="btn primary" href="#/discover">Find films</a>` }); return; }
+  if (!ids.length) { view.innerHTML = emptyHTML({ page: true, title: "This link isn't complete", text: "Ask your friend to send it again.", action: `<a class="btn primary" href="#/discover">Find films</a>` }); return; }
   await ensureFilms(ids, 12);
   if (!view.isConnected) return;
   if (ids.every((id) => film(id).missing)) { view.innerHTML = problemHTML({ code: "unavailable" }, { title: "These films couldn't be loaded" }); return; }
@@ -91,7 +91,7 @@ export async function renderTop(view, args = []) {
   const title = year ? `${whose} ${year[1]} in film` : `${whose} top ${ids.length}`;
   const row = (id, i) => {
     const f = film(id), s = scoreOf(id);
-    return `<li class="${i ? "" : "first"}"><span class="n">${i + 1}</span><button class="tfilm" data-film="${id}">${posterHTML(f, i ? "s" : "m")}<span><b>${esc(f.title)}</b><small>${yearText(f)}</small></span></button>${s ? scoreHTML(s.score) : isWatch(id) ? `<span class="muted small">Saved</span>` : `<span class="tacts"><button class="btn sm" data-act="rank" data-id="${id}" aria-label="Rank ${esc(titleYear(f))}">Rank</button><button class="btn sm icon" data-act="watch" data-id="${id}" aria-label="Save ${esc(titleYear(f))}">${ICON.bookmark}</button></span>`}</li>`;
+    return `<li class="${i ? "" : "first"}"><span class="n">${i + 1}</span><a class="tfilm" ${toFilm(id)}>${posterHTML(f, i ? "s" : "m")}<span><b>${esc(f.title)}</b><small>${yearText(f)}</small></span></a>${s ? scoreHTML(s.score) : isWatch(id) ? `<span class="muted small">Saved</span>` : `<span class="tacts"><button class="btn sm" data-act="rank" data-id="${id}" aria-label="Rank ${esc(titleYear(f))}">Rank</button><button class="btn sm icon" data-act="watch" data-id="${id}" aria-label="Save ${esc(titleYear(f))}">${ICON.bookmark}</button></span>`}</li>`;
   };
   view.innerHTML = `<div class="play">
     <div class="play-head"><h1>${esc(title)}</h1><p>${year ? `The best of ${year[2]} film${year[2] === "1" ? "" : "s"}. ` : ""}${ranked.length ? `You've ranked ${ranked.length} of these.${pairs ? ` Your order matches ${Math.round((same / pairs) * 100)}%.` : ""}` : "Seen any? Rank them, or save them for later."}</p></div>

@@ -227,8 +227,8 @@ const beenList = async (page) => {
   // ───────── Bob: Google-style sign-in ─────────
   await step('guest opening a shared profile link sees a clean sign-in screen', B, async () => {
     await B.goto(EMU + `#/u/${ua}`);
-    await B.waitForSelector('.empty h2', { timeout: 30000 });
-    expect((await B.textContent('.empty h2')).includes('Sign in to see this on Movi'), 'guest screen: ' + await B.textContent('.empty h2'));
+    await B.waitForSelector('.empty h1', { timeout: 30000 });
+    expect((await B.textContent('.empty h1')).includes('Sign in to see this on Movi'), 'guest screen: ' + await B.textContent('.empty h1'));
     await B.click('.empty a.btn');
     await B.waitForSelector('.welcome:not(.boot)');
   });
@@ -412,7 +412,7 @@ const beenList = async (page) => {
     await go(B, `#/u/${ua2}`);
     await B.waitForSelector('.phead [data-act="unfollow"]');
     await go(B, `#/u/${ua}`);
-    await B.waitForSelector('.empty h2');
+    await B.waitForSelector('.empty h1');
   });
   await step('alice changes her password, signs out, signs in with the new one', A, async () => {
     await go(A, '#/settings');
@@ -465,7 +465,7 @@ const beenList = async (page) => {
     await C.waitForSelector('#join-form', { timeout: 20000 });
     expect((await apiCall(C, 'return await api.getProfile(api.uid)')) === null, 'profile was recreated without asking');
     await go(A, `#/u/${uc}`);
-    await A.waitForSelector('.empty h2');
+    await A.waitForSelector('.empty h1');
     // "Sign out" on the join screen signs out; signing in again still only offers to join
     await C.click('#join-no');
     await C.waitForSelector('.welcome:not(.boot)');
@@ -484,8 +484,8 @@ const beenList = async (page) => {
     await B.click('#dlg-ok');
     await B.waitForSelector('.welcome:not(.boot)', { timeout: 30000 });
     await go(A, `#/u/${ub}`);
-    await A.waitForSelector('.empty h2');
-    expect((await A.textContent('.empty h2')).includes('No one by that name'), 'bob\'s profile still there');
+    await A.waitForSelector('.empty h1');
+    expect((await A.textContent('.empty h1')).includes('No one by that name'), 'bob\'s profile still there');
     await go(A, `#/u/${ua2}`);
     await A.waitForSelector('.pstats');
     await until(async () => { await A.reload(); await A.waitForSelector('.pstats'); return (await A.textContent('.pstats')).includes('0 followers'); }, 'bob to leave alice\'s followers', 20000);

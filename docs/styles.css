@@ -77,7 +77,7 @@ a { color: inherit; text-decoration: none; }
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; }
 /* A press shows at once, there is no wait for a second tap, and holding a button doesn't select its words. */
 a, button, summary, label, input[type=checkbox] { touch-action: manipulation; }
-button, summary, .tabbar a, .topbar a { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+button, summary, .tabbar a, .topbar a, a[data-film] { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 :where(a, button, summary):active { opacity: .7; }
 button:disabled { cursor: default; opacity: .6; }
 input, select, textarea { font: inherit; color: inherit; }
@@ -178,7 +178,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .list-head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-4); }
 .list-head h1, .feed-head h1 { font-size: var(--fs-2xl); }
 .empty { text-align: center; padding: var(--space-7) var(--space-5); border-radius: var(--radius); background: rgba(255, 255, 255, .025); color: var(--muted); margin-top: var(--space-5); }
-.empty h2 { color: var(--text); font-size: var(--fs-xl); margin-bottom: 6px; }
+.empty h1, .empty h2 { color: var(--text); font-size: var(--fs-xl); margin-bottom: 6px; }
 .empty p { max-width: 440px; margin: 0 auto; }
 .empty .btn, .empty .row-c { margin-top: var(--space-4); }
 .loading { display: grid; place-items: center; gap: var(--space-4); padding: 100px 0; color: var(--muted); }
@@ -217,6 +217,8 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .chips { display: flex; gap: var(--space-2); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding-bottom: 2px; }
 .chips::-webkit-scrollbar { display: none; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; }
+/* (All of them at once where there is room: a mouse can't move the row.) */
+@media (hover: hover) and (pointer: fine) and (min-width: 761px) { .chips { flex-wrap: wrap; overflow: visible; } }
 .chip { flex: none; min-height: 36px; padding: var(--space-2) var(--space-4); border-radius: var(--pill); font-size: var(--fs-sm); font-weight: 500; background: var(--card); color: var(--muted); transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
 @media (hover: hover) and (pointer: fine) { .chip:hover { background: var(--card-2); color: var(--text); } }
 .chip.on { background: var(--accent-tint); color: var(--accent-lt); }
@@ -228,6 +230,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .seg button, .seg a { padding: var(--space-2) var(--space-4); border-radius: var(--pill); font-size: var(--fs-md); font-weight: 500; color: var(--muted); white-space: nowrap; transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
 .seg .on { background: var(--card-3); color: var(--text); box-shadow: 0 2px 10px rgba(0, 0, 0, .25); }
 .seg.big { display: flex; width: fit-content; margin: var(--space-2) 0 var(--space-1); }
+.seg.big + * > .panel-card:first-child, .seg.big + * > .posts:first-child { margin-top: var(--space-4); }
 
 /* ---------- Posters, cards, rails ---------- */
 .poster { position: relative; aspect-ratio: 2 / 3; border-radius: var(--radius-m); overflow: hidden; background: var(--card-2); box-shadow: 0 8px 22px rgba(0, 0, 0, .28); }
@@ -261,6 +264,15 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 
 .rail { display: grid; grid-auto-flow: column; grid-auto-columns: 140px; gap: 14px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; padding-bottom: var(--space-2); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .rail > * { scroll-snap-align: start; }
+/* Arrows for a mouse, which can't swipe a row (js/mouse.js). In the middle of the posters, which are 140 px wide. */
+.rail-box { position: relative; }
+.rail-go { display: none; position: absolute; top: 83px; left: var(--space-2); z-index: 3; width: 44px; height: 44px; border-radius: 50%; background: var(--card-3); box-shadow: var(--soft), inset 0 0 0 1px var(--line-2); place-items: center; }
+.rail-go.on { left: auto; right: var(--space-2); }
+.rail-go.back svg { transform: scaleX(-1); }
+@media (hover: hover) and (pointer: fine) {
+  .rail-box.more-back:hover .rail-go.back, .rail-box.more-on:hover .rail-go.on { display: grid; }
+  .rail-go:hover { background: var(--accent); }
+}
 @media (max-width: 480px) {
   .grid { grid-template-columns: repeat(3, 1fr); gap: var(--space-4) 10px; }
   .rail { grid-auto-columns: 116px; }
@@ -284,6 +296,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .searchbar > svg { position: absolute; left: var(--space-4); top: 50%; translate: 0 -50%; color: var(--muted); }
 .searchbar input { width: 100%; padding: 14px var(--space-4) 14px 48px; border-radius: var(--pill); font-size: var(--fs-base); background: var(--card); border: 0; box-shadow: var(--soft); outline: none; }
 .searchbar input:focus { box-shadow: 0 0 0 2px var(--accent-ring); }
+.searchbar kbd { float: right; min-width: 24px; border-radius: var(--radius-xs); font: 600 var(--fs-sm)/24px var(--font); text-align: center; background: var(--card-3); color: var(--muted); }
 .searchbar.fake { margin-top: var(--space-5); padding: 14px var(--space-4) 14px 48px; border-radius: var(--pill); background: var(--card); box-shadow: var(--soft); color: var(--dim); }
 @media (hover: hover) and (pointer: fine) { .searchbar.fake:hover { background: var(--card-2); } }
 .filters { display: flex; gap: 10px; margin: 14px 0 10px; flex-wrap: wrap; align-items: center; }
@@ -469,7 +482,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .bar .v { color: var(--muted); text-align: right; font-size: var(--fs-sm); }
 @media (max-width: 480px) { .bar { grid-template-columns: 92px 1fr 58px; } }
 .badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--space-3); }
-.bdg { padding: 14px; border-radius: var(--radius-m); background: var(--card); display: flex; flex-direction: column; gap: var(--space-1); opacity: .75; }
+.bdg { padding: 14px; border-radius: var(--radius-m); background: var(--card); display: flex; flex-direction: column; gap: var(--space-1); opacity: .85; }
 .bdg.on { opacity: 1; background: linear-gradient(160deg, rgba(229, 72, 77, .1), var(--card)); box-shadow: inset 0 0 0 1px rgba(229, 72, 77, .3); }
 .bdg i { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--card-2); color: var(--dim); margin-bottom: var(--space-1); }
 .bdg.on i { background: var(--accent-tint); color: var(--accent-lt); }
@@ -643,7 +656,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   inset: -120px calc(50% - 50vw) 0; /* bleeds to the screen edges */
   background: radial-gradient(900px 560px at 18% 0%, rgba(255, 133, 137, .14), transparent 65%), radial-gradient(700px 500px at 75% 30%, rgba(255, 255, 255, .045), transparent 70%);
 }
-.w-h1 { font-size: clamp(46px, 7.4vw, 104px); line-height: .94; letter-spacing: -.035em; font-weight: 700; margin: 0 0 var(--space-5); max-width: 11ch; }
+.w-h1 { font-size: clamp(46px, min(7.4vw, 11svh), 104px); line-height: .94; letter-spacing: -.035em; font-weight: 700; margin: 0 0 var(--space-5); max-width: 11ch; }
 .w-hero .lead { font-size: clamp(17px, 1.6vw, 20px); max-width: 34em; }
 .w-ctas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); margin-top: var(--space-6); }
 .btn.lg { min-height: 54px; padding: 14px 28px; font-size: var(--fs-base); }
@@ -765,6 +778,7 @@ html:not(.js) .loading, .js:not(.hi) .boot, .hi .loading.first, .js .boot-note, 
 .field { display: flex; align-items: center; padding: 0; }
 .field .at { padding: 0 var(--space-1) 0 14px; color: var(--dim); font-size: 15px; }
 .field .at:last-child { padding: 0 14px 0 var(--space-1); }
+.form .field input:first-child { padding-left: 14px !important; }
 .field input { box-shadow: none !important; background: none !important; padding-left: 2px !important; }
 .hint { font-weight: 400; color: var(--dim); }
 .hint.good { color: var(--loved); }
@@ -873,7 +887,8 @@ html:not(.js) .loading, .js:not(.hi) .boot, .hi .loading.first, .js .boot-note, 
 .pbtn.like.pop svg { animation: like-pop var(--dur-slow) cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes like-pop { 0% { transform: scale(.7); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
 #suggest .tag.demo { display: none; }
-@media (hover: none) { .flow .sub.keys { display: none; } }
+@media (hover: none) { .flow .sub.keys, .with-keys { display: none; } }
+@media (hover: hover) { .with-touch { display: none; } }
 
 /* ---------- Phones ---------- */
 @media (pointer: coarse) {
@@ -997,6 +1012,7 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--accent-lt); outlin
 .play-head h1 { font-size: clamp(24px, 6.4vw, 32px); line-height: 1.15; text-wrap: balance; overflow-wrap: anywhere; }
 .play-head p { margin: var(--space-1) auto 0; color: var(--muted); font-size: var(--fs-md); max-width: 44ch; text-wrap: balance; }
 .play .banner { margin-bottom: var(--space-4); }
+.play .seg.big { margin-left: auto; margin-right: auto; }
 .play-name { display: block; margin: var(--space-4) 0; font-size: var(--fs-sm); color: var(--muted); }
 .play-name input { display: block; width: 100%; min-height: 48px; margin-top: var(--space-2); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-m); background: var(--card-2); color: var(--text); outline: none; }
 .play-name input:focus { box-shadow: 0 0 0 2px var(--accent-ring); }
@@ -1090,7 +1106,7 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--accent-lt); outlin
 .vote-acts .yes { background: var(--loved); color: var(--on-score); }
 @media (hover: hover) and (pointer: fine) { .vote-acts .yes:hover { background: #86e6bf; } }
 .picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-4); margin-top: var(--space-5); }
-.picks button { text-align: left; max-width: 200px; border-radius: var(--radius-m); transition: transform var(--dur-fast); }
+.picks a { text-align: left; max-width: 200px; border-radius: var(--radius-m); transition: transform var(--dur-fast); }
 .picks:has(> :only-child) { justify-items: center; }
 .picks .poster { width: 100%; border-radius: var(--radius-m); }
 .picks b { display: block; margin-top: var(--space-2); font-weight: 600; font-size: var(--fs-md); line-height: 1.3; }

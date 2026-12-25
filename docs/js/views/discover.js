@@ -26,7 +26,7 @@ function pickGenreRails() {
   return weighted.sort((a, b) => b[0] - a[0]).slice(0, RAILS_PER_VISIT).map((x) => x[1]);
 }
 
-const SEARCH_LINK = `<a class="searchbar fake" href="#/search">${ICON.search}<span>Search films or people</span></a>`;
+const SEARCH_LINK = `<a class="searchbar fake" href="#/search">${ICON.search}<span>Search films or people</span><kbd class="with-keys" aria-hidden="true">/</kbd></a>`;
 const guestHero = () => `<div class="hero"><h1>Stop rating movies.<br>Start <em>ranking</em> them.</h1>
         <p><span class="long-text">Pick the film you liked more and Movi builds your 0–10 scores. Compare with friends and find what to watch next.</span><span class="short-text">You pick, Movi works out the scores.</span></p>
         <div class="row"><a class="btn primary" href="#/welcome">Create account</a><a class="btn not-phone" href="#/search">Browse ${filmCount().toLocaleString()} films</a><a class="btn ghost not-phone" href="lists/">Movie lists</a></div></div>`;
@@ -145,6 +145,23 @@ async function loadTrending() {
 
 // ---------- Search ----------
 const SQ = { q: "", genre: "", decade: "", sort: "pop", page: 1, tab: "films" };
+const SORTS = { pop: "Most popular", new: "Newest", old: "Oldest", az: "A–Z" };
+
+// What is searched for stands in the address, so that a search can be reloaded, bookmarked and sent to somebody. An
+// address without any of it leaves the last search as it was.
+function readAddress(p) {
+  if (![...p.keys()].length) return;
+  const decade = p.get("decade") || "", sort = p.get("sort");
+  Object.assign(SQ, {
+    q: (p.get("q") || "").slice(0, 100), genre: p.get("genre") || "", decade: /^(19|20)\d0$/.test(decade) ? decade : "",
+    sort: Object.hasOwn(SORTS, sort) ? sort : "pop", tab: p.get("tab") === "people" ? "people" : "films", page: 1,
+  });
+}
+function writeAddress() {
+  const films = SQ.tab === "films";
+  const p = new URLSearchParams(Object.entries({ tab: films ? "" : "people", q: SQ.q.trim(), genre: films && SQ.genre, decade: films && SQ.decade, sort: films && SQ.sort !== "pop" && SQ.sort }).filter((x) => x[1]));
+  document.dispatchEvent(new CustomEvent("movi:address", { detail: `#/search${`${p}` && `?${p}`}` }));
+}
 
 const genreChipsHTML = () => `<button class="chip ${SQ.genre ? "" : "on"}" data-g="">All genres</button>${genres().filter((g) => g !== "Short").map((g) => `<button class="chip ${SQ.genre === g ? "on" : ""}" data-g="${esc(g)}">${esc(g)}</button>`).join("")}`;
 const showChosenGenre = () => $("#gchips .chip.on")?.scrollIntoView({ inline: "center", block: "nearest" });
@@ -158,8 +175,7 @@ export function fillSearch() {
 
 // Can be drawn before the films are here; fillSearch does the rest then.
 export function renderSearch(view, params) {
-  if (params.get("genre") !== null) { SQ.genre = params.get("genre"); SQ.q = ""; SQ.page = 1; SQ.tab = "films"; }
-  if (params.get("tab")) SQ.tab = params.get("tab");
+  readAddress(params);
   const decades = [];
   for (let d = 2020; d >= 1900; d -= 10) decades.push(d);
   view.innerHTML = `
@@ -167,28 +183,35 @@ export function renderSearch(view, params) {
     <div class="seg mt-3" role="tablist">${["films", "people"].map((t) => `<button role="tab" class="${SQ.tab === t ? "on" : ""}" data-stab="${t}">${t === "films" ? "Films" : "People"}</button>`).join("")}</div>
     ${SQ.tab === "films" ? `<div class="filters">
       <select id="decade" aria-label="Decade"><option value="">Any decade</option>${decades.map((d) => `<option value="${d}" ${SQ.decade == d ? "selected" : ""}>${d}s</option>`).join("")}</select>
-      <select id="sort" aria-label="Sort"><option value="pop">Most popular</option><option value="new">Newest</option><option value="old">Oldest</option><option value="az">A–Z</option></select>
+      <select id="sort" aria-label="Sort">${Object.entries(SORTS).map(([k, label]) => `<option value="${k}">${label}</option>`).join("")}</select>
     </div>
     <div class="chips" id="gchips">${genreChipsHTML()}</div>` : ""}
     <div id="results"></div>`;
   const q = $("#q");
-  q.addEventListener("input", debounce(() => { SQ.q = q.value; SQ.page = 1; drawResults(); }, 140));
+  const changed = () => { SQ.page = 1; writeAddress(); drawResults(); };
+  q.addEventListener("input", debounce(() => { SQ.q = q.value; if (q.isConnected) changed(); }, 140));
   view.querySelectorAll("[data-stab]").forEach((b) => b.addEventListener("click", () => { SQ.tab = b.dataset.stab; withTransition(() => renderSearch(view, new URLSearchParams())); }));
   if (SQ.tab === "films") {
     $("#sort").value = SQ.sort;
-    $("#decade").addEventListener("change", (e) => { SQ.decade = e.target.value; SQ.page = 1; drawResults(); });
-    $("#sort").addEventListener("change", (e) => { SQ.sort = e.target.value; SQ.page = 1; drawResults(); });
+    $("#decade").addEventListener("change", (e) => { SQ.decade = e.target.value; changed(); });
+    $("#sort").addEventListener("change", (e) => { SQ.sort = e.target.value; changed(); });
     $("#gchips").addEventListener("click", (e) => {
       const b = e.target.closest("[data-g]");
       if (!b) return;
-      SQ.genre = b.dataset.g; SQ.page = 1;
+      SQ.genre = b.dataset.g;
       $("#gchips").querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c === b));
-      drawResults();
+      changed();
     });
     showChosenGenre();
   }
+  writeAddress();
   drawResults();
-  if (matchMedia("(hover: hover)").matches) q.focus();
+  searchAgain();
+}
+/** To the search field, on a computer: typing then takes the place of the last search. */
+export function searchAgain() {
+  const q = $("#q");
+  if (q && matchMedia("(hover: hover)").matches) { q.focus(); q.select(); }
 }
 
 let peopleSeq = 0;

@@ -3,7 +3,7 @@ import { film, ensureFilms } from "../films.js";
 import { rowsWithScores, tasteMatch, agreeOrNot, tasteStats, archetype, streaks, goalProgress, badges } from "../model.js";
 import { api } from "../api/index.js";
 import { S, myRows } from "../state.js";
-import { avatarHTML, cardHTML, emptyHTML, spinnerHTML, sectionHTML, scoreHTML, posterHTML, railHTML, userRowHTML, openModal, demoTag, drawInParts, goal, yearText } from "../ui.js";
+import { avatarHTML, cardHTML, toFilm, emptyHTML, spinnerHTML, sectionHTML, scoreHTML, posterHTML, railHTML, userRowHTML, openModal, demoTag, drawInParts, goal, yearText } from "../ui.js";
 import { postHTML, followBtnHTML } from "./feed.js";
 import { drawRows, filterRows, listControlsHTML, bindListControls } from "./lists.js";
 
@@ -12,12 +12,12 @@ const PQ = { bucket: "all", genre: "", decade: "", sort: "rank", q: "", year: ""
 export async function renderProfile(view, username, tab = "rankings") {
   view.innerHTML = spinnerHTML();
   if (!S.me && api.membersOnly) {
-    view.innerHTML = emptyHTML({ title: "Sign in to see this on Movi", text: `@${esc(username)}'s profile is visible to signed-in members. Sign in and you'll come straight back.`, action: `<a class="btn primary" href="#/welcome">Sign in</a>` });
+    view.innerHTML = emptyHTML({ page: true, title: "Sign in to see this on Movi", text: `@${esc(username)}'s profile is visible to signed-in members. Sign in and you'll come straight back.`, action: `<a class="btn primary" href="#/welcome">Sign in</a>` });
     return;
   }
   const p = S.me?.username === username ? S.me : await api.getProfileByUsername(username);
   if (!p) {
-    view.innerHTML = emptyHTML({ title: "No one by that name", text: `There's no member called @${esc(username)}.`, action: `<a class="btn" href="#/search?tab=people">Search people</a>` });
+    view.innerHTML = emptyHTML({ page: true, title: "No one by that name", text: `There's no member called @${esc(username)}.`, action: `<a class="btn" href="#/search?tab=people">Search people</a>` });
     return;
   }
   const own = S.me?.id === p.id;
@@ -128,7 +128,7 @@ function compareHTML(rows, p, match) {
   const name = esc(p.display_name || p.username);
   const row = (c) => {
     const f = film(c.id), d = c.d;
-    return `<button class="crow" data-film="${f.id}">${posterHTML(f, "s")}<span class="t">${esc(f.title)}<small>${yearText(f)}</small></span><span class="cs"><small>${name}</small>${scoreHTML(c.them)}</span><span class="cs"><small>You</small>${scoreHTML(c.me)}</span><span class="cd ${d < 1 ? "agree" : d > 3 ? "clash" : ""}">${d < 1 ? "Agree" : `±${d.toFixed(1)}`}</span></button>`;
+    return `<a class="crow" ${toFilm(f.id)}>${posterHTML(f, "s")}<span class="t">${esc(f.title)}<small>${yearText(f)}</small></span><span class="cs"><small>${name}</small>${scoreHTML(c.them)}</span><span class="cs"><small>You</small>${scoreHTML(c.me)}</span><span class="cd ${d < 1 ? "agree" : d > 3 ? "clash" : ""}">${d < 1 ? "Agree" : `±${d.toFixed(1)}`}</span></a>`;
   };
   const { agree, clash } = agreeOrNot(common);
   const rowsHTML = (title, list) => (list.length ? sectionHTML(title, "", `<div class="crows">${list.slice(0, 8).map(row).join("")}</div>`) : "");

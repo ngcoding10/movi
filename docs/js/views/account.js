@@ -154,7 +154,7 @@ function welcomeStageHTML() {
       <div class="w-pick" role="group" aria-labelledby="w-q">
         <p class="w-q" id="w-q">Which did you like more?</p>
         <div class="w-pair">${wFilmHTML(a, 0)}<span class="w-vs" aria-hidden="true">or</span>${wFilmHTML(b, 1)}</div>
-        <p class="w-said" id="w-said" aria-live="polite">This is all ranking is. Tap the one you liked more.</p>
+        <p class="w-said" id="w-said" aria-live="polite">This is all ranking is. Pick the one you liked more.</p>
       </div>
     </div>`;
 }

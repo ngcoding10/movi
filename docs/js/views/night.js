@@ -2,7 +2,7 @@
 // votes so far. Whoever opens it sees which films everybody wants. No accounts, nothing on a server: see play.js.
 import { $, esc, ICON, clamp, speedOf } from "../util.js";
 import { film, ensureFilms, allFilms, topByGenre, genreNames, isFilmId, artwork, details } from "../films.js";
-import { posterHTML, yearText, titleYear, problemHTML, largeSize, whenShown } from "../ui.js";
+import { posterHTML, toFilm, yearText, titleYear, problemHTML, largeSize, whenShown } from "../ui.js";
 import { S, rankedIds } from "../state.js";
 import { sample, byPopularity, beginPage } from "../variety.js";
 import { NIGHT, packFilms, unpackFilms, packVotes, unpackVotes, playKey, playName, saveNight, nights, tally } from "../play.js";
@@ -48,7 +48,7 @@ function setUp(view) {
     <div class="play-head"><h1>Movie night</h1><p>Everyone says yes or no to ten films on their own phone. Movi shows what you all want to watch.</p></div>
     <div class="chips" id="n-moods">${moods.map(([k, label]) => `<button class="chip ${mood === k ? "on" : ""}" data-mood="${esc(k)}">${label}</button>`).join("")}</div>
     <div class="ten" id="n-ten"></div>
-    <p class="muted small center-t">Tap a film to swap it for another.</p>
+    <p class="muted small center-t">Pick a film to swap it for another.</p>
     <div class="play-bar"><button class="btn" id="n-shuffle">${ICON.repeat} Shuffle</button><button class="btn primary" id="n-start">Start with your votes</button></div>
     ${before.length ? `<section class="section"><div class="section-head"><h2>Your movie nights</h2></div><div class="nights">${before.map((x) => {
       const ids = unpackFilms(x.films), people = x.votes.map((v) => (v.key === playKey() ? "You" : v.name || "A friend"));
@@ -83,7 +83,7 @@ function vote(view, ids, votes) {
     <div class="play-head"><h1>${people.length ? `${esc(names(people))} want${people.length === 1 ? "s" : ""} to watch a film with you` : "Would you watch this?"}</h1><p id="n-count"></p></div>
     <div class="stack" id="n-stack"></div>
     <div class="vote-acts"><button class="btn no" data-vote="0" aria-label="No">${ICON.close}<span>No</span></button><button class="btn icon ghost" id="n-undo" aria-label="Back">${ICON.undo}</button><button class="btn yes" data-vote="1" aria-label="Yes">${ICON.heart}<span>Yes</span></button></div>
-    <p class="muted small center-t">Swipe right for yes, left for no. Tap the poster to read about the film.</p>
+    <p class="muted small center-t"><span class="with-touch">Swipe right for yes, left for no. Tap the poster to read about the film.</span><span class="with-keys">Or press → for yes, ← for no. Click the poster to read about the film.</span></p>
   </div>`;
   const root = view.firstElementChild, stack = $("#n-stack");
   const card = (fid, cls) => { const f = film(fid); return `<article class="vcard ${cls}" data-id="${fid}"><button data-film="${fid}" aria-label="About ${esc(titleYear(f))}">${posterHTML(f, largeSize())}</button><div><b>${esc(f.title)}</b><small>${[yearText(f), ...genreNames(f).slice(0, 2)].filter(Boolean).map(esc).join(" · ")}</small></div><span class="stamp yes">Yes</span><span class="stamp no">No</span></article>`; };
@@ -196,14 +196,14 @@ function showResult(view, ids, votes) {
   const people = [...votes].sort((a, b) => (b.key === playKey()) - (a.key === playKey())).map(who);
   const alone = n === 1;
   const text = alone ? "Movie night! Say yes or no to these films, then we see what we both want:" : "Movie night: I've voted. Yours?";
-  const row = ({ id, yes }) => { const f = film(id); return `<button class="nrow" data-film="${id}">${posterHTML(f, "s")}<span><b>${esc(f.title)}</b><small>${yearText(f)}</small><small>${yes.length} of ${n}: ${esc(names(yes.map(who)))}</small></span></button>`; };
+  const row = ({ id, yes }) => { const f = film(id); return `<a class="nrow" ${toFilm(id)}>${posterHTML(f, "s")}<span><b>${esc(f.title)}</b><small>${yearText(f)}</small><small>${yes.length} of ${n}: ${esc(names(yes.map(who)))}</small></span></a>`; };
   view.innerHTML = `<div class="play">
     <div class="play-head"><h1>${alone ? (together.length ? `You said yes to ${together.length}` : "You said no to all of them") : together.length ? (together.length === 1 ? "You all want this one" : `You all want ${together.length} of these`) : "Nothing you all want yet"}</h1>
       <p>${alone ? "Now send it to whoever is watching. Once they've voted, their link shows what you all want." : `${esc(names(people))} voted${together.length ? "" : ". The closest are below"}.`}</p></div>
     <button class="btn primary lg block" id="n-send">${ICON.send} ${alone ? "Send it to your friends" : "Send the votes back"}</button>
     ${S.me || playName() ? "" : nameFieldHTML()}
     ${!alone && together.length > 1 ? `<button class="btn block" id="n-draw">${ICON.sparkle} Pick one for us</button>` : ""}
-    ${together.length ? `<div class="picks" id="n-picks">${together.map(({ id }) => `<button data-film="${id}" aria-label="${esc(titleYear(film(id)))}">${posterHTML(film(id))}<b>${esc(film(id).title)}</b><small>${yearText(film(id))}</small></button>`).join("")}</div>` : ""}
+    ${together.length ? `<div class="picks" id="n-picks">${together.map(({ id }) => `<a ${toFilm(id)} aria-label="${esc(titleYear(film(id)))}">${posterHTML(film(id))}<b>${esc(film(id).title)}</b><small>${yearText(film(id))}</small></a>`).join("")}</div>` : ""}
     ${others.length ? `<section class="section"><div class="section-head"><h2>Some of you do</h2></div>${others.map(row).join("")}</section>` : ""}
     <div class="row-c"><button class="btn" id="n-again">${ICON.undo} Vote again</button><a class="btn" href="#/night">${ICON.plus} New movie night</a></div>
   </div>`;

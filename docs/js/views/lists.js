@@ -5,7 +5,7 @@ import { BUCKETS } from "../model.js";
 import { api } from "../api/index.js";
 import { S, myRows, rankedCount, scoreOf, guestHas } from "../state.js";
 import { renderToRank } from "./torank.js";
-import { posterHTML, cardHTML, scoreHTML, emptyHTML, avatarHTML, nameHTML, spinnerHTML, problemHTML, thisDevice, drawInParts, goal, yearText, titleYear } from "../ui.js";
+import { posterHTML, cardHTML, toFilm, scoreHTML, emptyHTML, avatarHTML, nameHTML, spinnerHTML, problemHTML, thisDevice, drawInParts, goal, yearText, titleYear } from "../ui.js";
 
 const LQ = { bucket: "all", genre: "", decade: "", sort: "rank", q: "", year: "" };
 
@@ -16,9 +16,9 @@ export function drawRows(el, rows, { showNote = true, owner = true } = {}) {
     const bits = [...(f.year ? [f.year] : []), ...genreNames(f).slice(0, 2)];
     if (r.watched_where) bits.push(r.watched_where);
     if (r.rewatch) bits.push("Rewatch");
-    return `<button class="rowi" data-film="${f.id}"><span class="n">${r.overall}</span>${posterHTML(f, "s")}
+    return `<a class="rowi" ${toFilm(f.id)}><span class="n">${r.overall}</span>${posterHTML(f, "s")}
       <span class="rinfo"><span class="t">${esc(f.title)}</span><span class="sub">${esc(bits.join(" · "))}</span>${showNote && r.note ? `<span class="rnote">“${esc(r.note.slice(0, 120))}${r.note.length > 120 ? "…" : ""}”</span>` : ""}</span>
-      ${scoreHTML(r.score)}</button>`;
+      ${scoreHTML(r.score)}</a>`;
   });
 }
 
@@ -82,7 +82,7 @@ export async function renderLists(view, tab = "been") {
   const tabs = { been: `Ranked · ${rankedCount()}`, torank: `To rank · ${S.backlog.length}`, want: `Watchlist · ${S.watch.length}`, ...(S.me && { recs: "Recs" }) };
   if (!tabs[tab]) tab = "been";
   view.innerHTML = `<div class="list-head"><div><h1>${S.me ? "My lists" : "My films"}</h1></div>
-      <div class="settings"><a class="btn sm" href="#/card">${ICON.share} Share top 10</a><button class="btn sm primary desktop-only" data-act="quick-add">${ICON.plus} Rank a film</button></div></div>
+      <div class="settings">${rankedCount() >= 3 ? `<a class="btn sm" href="#/card">${ICON.share} Share top 10</a>` : ""}<button class="btn sm primary desktop-only" data-act="quick-add">${ICON.plus} Rank a film</button></div></div>
     ${S.me ? "" : `<div class="banner guest-note">${ICON.lock}<span>${guestHas() ? `Only in this browser, which may clear it after a week without a visit. <a href="#/keep">Get a link that brings it back</a> or <a href="#/welcome">create a free account</a>.` : `Films you add are kept on this ${thisDevice()} only. <a href="#/keep">Bring back a list</a> from a link you kept, or <a href="#/welcome">create a free account</a>.`}</span></div>`}
     <div class="seg big" role="tablist">${Object.entries(tabs).map(([k, v]) => `<a role="tab" class="${tab === k ? "on" : ""}" href="#/lists/${k}">${v}</a>`).join("")}</div>
     <div id="list-body"></div>`;
@@ -126,10 +126,10 @@ async function renderRecs(body) {
     if (!f) return "";
     const s = scoreOf(f.id);
     return `<div class="rec" data-rec="${esc(r.id)}">
-      <button class="pposter" data-film="${f.id}">${posterHTML(f, "s")}</button>
+      <a class="pposter" ${toFilm(f.id)} aria-label="${esc(f.title)}">${posterHTML(f, "s")}</a>
       <div class="rec-body">
         <div class="rec-from">${avatarHTML(r.profile, 28)} ${r.profile ? nameHTML(r.profile) : "Someone"} <span class="muted">recommended · ${timeAgo(r.created_at)}</span></div>
-        <button class="ftitle big" data-film="${f.id}">${esc(f.title)} <span class="muted">${yearText(f)}</span></button>
+        <a class="ftitle big" ${toFilm(f.id)}>${esc(f.title)} <span class="muted">${yearText(f)}</span></a>
         ${r.message ? `<p class="rec-msg">“${esc(r.message)}”</p>` : ""}
         <div class="rec-acts">${s ? `<span class="pmine">You ranked it ${scoreHTML(s.score)}</span>` : `<button class="btn sm primary" data-act="rank" data-id="${f.id}">Rank</button><button class="btn sm" data-act="watch-from" data-id="${f.id}" data-from="${esc(r.from_user)}">${ICON.bookmark} Save</button>`}
           <button class="btn sm ghost" data-act="dismiss-rec" data-id="${esc(r.id)}">Dismiss</button></div>
