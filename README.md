@@ -104,6 +104,8 @@ docs/
   js/model.js         scoring, taste match, rec score, streaks, goals, badges
   js/films.js         film database loading, instant search, pictures
   js/tail.js          search in the lesser-known films
+  sw.js               keeps the app's files on the phone: it opens at once on the next visit, and without a connection
+  js/offline.js       starts sw.js, and says when a new version of the site is there
   js/title-poster.js  draws a poster for a film without artwork
   js/rank-flow.js     the ranking flow, "rank all" queue and quick-add search
   js/matcher.js       turns typed movie lists into films (local matching + AI in live mode)
@@ -128,6 +130,7 @@ cd tests && npm install
 npm run e2e:demo                              # full demo-mode walkthrough in a browser
 npm run e2e:torank                            # To rank: paste a list, review, add a series, rank the queue
 npm run e2e:catalogue                         # the big catalogue: search, saved films, pictures with and without ads, hostile data, missing files
+npm run e2e:load                              # opening at once on a second visit, without a connection, after a change to the site; long lists; thumbs
 npm run e2e:phone                             # the Back button, coming back to where you were, films that can't be loaded
 npm run site                                  # links, sitemaps, structured data, film files, ads on and off again (no browser)
 npm run unit                                  # the merging and keeping of saves (no browser)
@@ -148,7 +151,7 @@ The list pages (`docs/lists`) and guides (`docs/guides`) are built; edit the tex
 
 ## The film database
 
-About 433,000 films. A film's id is its position in the catalogue, and rankings are saved by that id, so **ids never change and films are only ever added at the end**. `tools/film_ids.txt` keeps the Wikidata item of every id. The first 43,000 (the "core") are in `docs/data/index.json`, which the site downloads at the start; the others are in small files that are fetched when a search, a list or a link needs them. [`tools/build_catalogue.py`](tools/build_catalogue.py) explains every file.
+About 433,000 films. A film's id is its position in the catalogue, and rankings are saved by that id, so **ids never change and films are only ever added at the end**. `tools/film_ids.txt` keeps the Wikidata item of every id. The first 43,000 (the "core") are in `docs/data/index.json`. The site opens with the 1,000 best known of them (`docs/data/start.json`, 44 KB) and downloads the core once the first screen stands; the others are in small files that are fetched when a search, a list or a link needs them. [`tools/build_catalogue.py`](tools/build_catalogue.py) explains every file.
 
 To add the films that Wikidata has gained since the last time (once or twice a year is plenty):
 

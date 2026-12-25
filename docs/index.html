@@ -41,6 +41,7 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="title-poster.css">
   <!-- Every script the app starts with, so that none waits for another to ask for it. -->
+  <!-- start --><link rel="preload" as="fetch" crossorigin id="start-films" href="data/start.json?v=4b5d75efab79"><!-- /start -->
   <link rel="modulepreload" href="js/app.js">
   <link rel="modulepreload" href="js/util.js">
   <link rel="modulepreload" href="js/films.js">
@@ -58,6 +59,7 @@
   <link rel="modulepreload" href="js/film-sheet.js">
   <link rel="modulepreload" href="js/rank-flow.js">
   <link rel="modulepreload" href="js/matcher.js">
+  <link rel="modulepreload" href="js/offline.js">
   <link rel="modulepreload" href="js/api/index.js">
   <link rel="modulepreload" href="js/views/account.js">
   <link rel="modulepreload" href="js/views/discover.js">
@@ -89,7 +91,8 @@
       addEventListener("error", function (e) {
         if (!/SyntaxError|does not provide an export|importing binding/i.test(e.message || "")) return;
         try { if (sessionStorage.getItem("movi.refit")) return; sessionStorage.setItem("movi.refit", "1"); } catch (x) { return; }
-        Promise.all([].map.call(document.querySelectorAll("link[rel=modulepreload]"), function (l) { return fetch(l.href, { cache: "reload" }); })).then(function () { location.reload(); });
+        var kept = window.caches ? caches.keys().then(function (names) { return Promise.all(names.map(function (n) { return /^movi-set-/.test(n) && caches.delete(n); })); }) : Promise.resolve();
+        Promise.all([].map.call(document.querySelectorAll("link[rel=modulepreload]"), function (l) { return fetch(l.href, { cache: "reload" }); }).concat(kept)).then(function () { location.reload(); });
       });
     })(document.documentElement.classList);
   </script>

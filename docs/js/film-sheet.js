@@ -5,7 +5,7 @@ import { BUCKETS, recScore, genreAffinity } from "./model.js";
 import { api } from "./api/index.js";
 import { sample, softmax } from "./variety.js";
 import { S, scoreOf, isWatch, rankedCount, followingIds, loadFriendRows, friendRowsFor, myRows, updateDetails, rankedIds } from "./state.js";
-import { posterHTML, railHTML, avatarHTML, userHref, scoreHTML, openLayer, closeLayer, openModal, closeModal, demoTag, titleYear, yearText } from "./ui.js";
+import { posterHTML, railHTML, avatarHTML, userHref, scoreHTML, openLayer, closeLayer, openModal, closeModal, demoTag, largeSize, titleYear, yearText } from "./ui.js";
 
 export const PLACES = ["Theater", "Streaming", "Home", "TV", "Plane", "Other"];
 
@@ -141,7 +141,7 @@ export function closeFilm() {
 
 function sheetHTML(f, data = null, animate = true) {
   const s = scoreOf(f.id);
-  const art = artwork(f, "s");
+  const art = artwork(f, largeSize());      // (the same file as the poster next to it)
   const anim = animate ? "" : ' style="animation:none"';
   const entry = S.entries.get(f.id);
 
@@ -194,7 +194,7 @@ function sheetHTML(f, data = null, animate = true) {
     <div class="panel" role="dialog" aria-modal="true" aria-label="${esc(f.title)}"${anim}>
       <div class="backdrop" style="--ground:${posterGround({ id: f.id, title: f.title, year: f.year, genres: genreNames(f) })}">${art ? `<img src="${esc(art.url)}" alt="" referrerpolicy="no-referrer" onload="this.classList.add('in')" onerror="this.remove()">` : ""}</div>
       <button class="close" data-act="close-film" aria-label="Close">${ICON.close}</button>
-      <div class="film">${posterHTML(f, "l")}
+      <div class="film">${posterHTML(f, largeSize())}
         <div class="fhead"><h2>${esc(f.title)}</h2>
           <div class="facts"><span class="tag">${yearText(f) || "Year unknown"}</span>${data?.det?.minutes ? `<span class="tag">${runtime(data.det.minutes)}</span>` : ""}${(data?.det?.countries || []).map((c) => `<span class="tag">${esc(c)}</span>`).join("")}${genreNames(f).map((g) => `<span class="tag">${esc(g)}</span>`).join("")}</div></div>
         <div class="body">${yours}<div class="acts">${acts}</div>${global}${aboutHTML(f, data || {})}</div></div>

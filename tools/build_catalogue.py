@@ -12,7 +12,8 @@ lines at the end. The first films (the "core", `core` in index.json) are downloa
 browsing and search work at once. All others are read in small pieces when somebody needs them:
 
   data/index.json      genres, sizes, and the core films: [title, year, genres, popularity, other names]
-  data/details/N.json  500 core films a file: [cast, plot, Wikipedia article, directors, countries, minutes, image credit]
+  data/film/N.json     50 core films a file: [cast, plot, Wikipedia article, directors, countries, minutes, image credit,
+                       title, year, genres, popularity, other names], so that a link to a film needs this file only
   data/art.json        core films with a free image: {id: image}
   data/more/N.json     the other films, 250 a file: [title, year, genres, Wikipedia languages, other names, image,
                        cast, description, Wikipedia article, directors, countries, minutes, image credit]
@@ -40,7 +41,7 @@ from wikidata_cache_reader import read_films, read_labels, read_names, years_of 
 DATA = os.path.join(os.path.dirname(HERE), "docs", "data")
 IDS = os.path.join(HERE, "film_ids.txt")
 COMMONS_POSTERS = os.path.join(HERE, "commons_posters.json")   # {film id: poster file on Commons} for films whose Wikidata entry names none
-CORE_SHARD, MORE_SHARD = 500, 250
+CORE_SHARD, MORE_SHARD = 50, 250
 CORE_LINKS = 15             # first build only: new films with this many Wikipedia languages joined the core
 FIND_FILE = 1100            # films per search file, about 60 KB
 MIN_MINUTES, MAX_MINUTES = 1, 900
@@ -246,7 +247,7 @@ def pictures_on_site():
     load = lambda *p: json.load(open(os.path.join(DATA, *p), encoding="utf-8"))
     out, index, art = {}, load("index.json"), load("art.json")
     for n in range(0, len(index["films"]), index["shard"]):
-        for k, row in enumerate(load("details", f"{n // index['shard']}.json")):
+        for k, row in enumerate(load("film", f"{n // index['shard']}.json")):
             if str(n + k) in art and len(row) > 6 and row[6]:
                 out[art[str(n + k)][5:]] = (art[str(n + k)], row[6])
     if os.path.isdir(os.path.join(DATA, "more")):
@@ -387,6 +388,11 @@ def match_core(core, details, films, labels):
     return out
 
 
+def film_row(details, core):
+    """A row of data/film: seven details, then what index.json says about the film."""
+    return [*details, *[0] * (7 - len(details)), *core]
+
+
 def main():
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
@@ -402,7 +408,7 @@ def main():
     index = load("index.json")
     genres, core = index["genres"], index["films"]
     n_core = len(core)
-    details = [row for n in range((n_core + CORE_SHARD - 1) // CORE_SHARD) for row in load("details", f"{n}.json")]
+    details = [row for n in range((n_core + CORE_SHARD - 1) // CORE_SHARD) for row in ([*r[:7]] for r in load("film", f"{n}.json"))]
     assert len(details) == n_core
     people = People(films, labels)
 
@@ -589,22 +595,20 @@ def main():
             f.write(text)
         written.update(text.encode())
 
-    for sub in ("more", "find"):
+    for sub in ("more", "find", "film"):
         d = os.path.join(DATA, sub)
         for f in os.listdir(d) if os.path.isdir(d) else []:
             os.remove(os.path.join(d, f))
     dump("index.json", {"genres": genres, "shard": CORE_SHARD, "more": MORE_SHARD, "total": total, "films": core})
     dump("art.json", art)
     for n in range(0, n_core, CORE_SHARD):
-        dump(f"details/{n // CORE_SHARD}.json", details[n:n + CORE_SHARD])
+        dump(f"film/{n // CORE_SHARD}.json", [film_row(d, c) for d, c in zip(details[n:n + CORE_SHARD], core[n:n + CORE_SHARD])])
     for n in range(0, len(tail), MORE_SHARD):
         dump(f"more/{n // MORE_SHARD}.json", tail[n:n + MORE_SHARD])
     for n, rows in enumerate(files):
         dump(f"find/{n}.json", rows)
     dump("find/index.json", starts)
-    posters = os.path.join(DATA, "posters")      # not made here, but a change must reach returning visitors too
-    for name in sorted(os.listdir(posters)) if os.path.isdir(posters) else []:
-        written.update(open(os.path.join(posters, name), "rb").read())
+    written.update(open(os.path.join(HERE, "posters.json"), "rb").read())     # (site_mode.py makes data/pics from it: a change must reach returning visitors too)
     with open(IDS, "w") as f:
         f.write("\n".join(q or "-" for q in ids) + "\n")
     # A content hash in the data URLs lets browsers keep the files until a rebuild changes them.

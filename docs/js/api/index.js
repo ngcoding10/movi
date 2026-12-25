@@ -85,12 +85,12 @@ function withFilms(real) {
   return real;
 }
 
-/** `filmsReady`: demo mode builds its sample community from the film database, so it waits for it. */
-export async function initApi({ filmsReady = Promise.resolve() } = {}) {
+/** `films`: loads the film database. Demo mode builds its sample community from it, so it waits for that. */
+export async function initApi({ films = async () => {} } = {}) {
   const cfg = window.MOVI_CONFIG || {};
   const emulator = wantsEmulator("movi");
   if (!cfg.firebase && !emulator) {
-    const [{ createDemoApi }] = await Promise.all([import("./demo.js"), filmsReady]);
+    const [{ createDemoApi }] = await Promise.all([import("./demo.js"), films()]);
     api = withFilms(await createDemoApi());
     return api;
   }

@@ -177,6 +177,7 @@ async function readAccount() {
   // Only what Firebase kept from an earlier visit: this page's own copy is newer than that.
   if (mine.stale && S.me) throw new Error("no answer");
   const had = !!S.me;
+  if (mine.follows && !mine.stale) followsAt = Date.now();
   const changed = await show(fromAccount(mine));
   S.stale = mine.stale;
   tries = 0;
@@ -217,6 +218,7 @@ addEventListener("storage", async (e) => {
 export function clearSession({ gone = false } = {}) {
   if (gone) { clearTimeout(copyTimer); copyTimer = null; dropCopy(); }
   closeOutbox();
+  followsAt = 0;
   clearTimeout(retryTimer);
   Object.assign(S, blank());
   S.skip = readSkip();
@@ -382,8 +384,12 @@ export async function removeFollower(id) {
   await api.removeFollower(id);
   S.followers = S.followers.filter((x) => x.id !== id);
 }
+let followsAt = 0;
+/** Reads who follows whom again, unless that was done in the last few minutes. */
 export async function reloadFollows() {
+  if (Date.now() - followsAt < 5 * 60000) return;
   const f = await api.getFollows(S.me.id);
+  followsAt = Date.now();
   S.following = new Set(f.following.map((x) => x.id));
   S.followers = f.followers;
 }

@@ -3,7 +3,7 @@ import { film, allFilms, genres } from "../films.js";
 import { genreAffinity } from "../model.js";
 import { api } from "../api/index.js";
 import { S, followingIds, myRows, refreshUnread, reloadFollows } from "../state.js";
-import { avatarHTML, emptyHTML, spinnerHTML, userRowHTML, userHref, posterHTML, cardHTML, demoTag, withTransition, yearText } from "../ui.js";
+import { avatarHTML, emptyHTML, problemHTML, spinnerHTML, userRowHTML, userHref, posterHTML, cardHTML, demoTag, withTransition, yearText } from "../ui.js";
 import { followBtnHTML } from "./feed.js";
 import { sample, softmax } from "../variety.js";
 
@@ -115,7 +115,8 @@ async function suggestTogether() {
   const ids = [...picked];
   if (!ids.length) { out.innerHTML = `<p class="muted center-t">Pick at least one person.</p>`; return; }
   out.innerHTML = spinnerHTML("Comparing tastes…");
-  const [rows, watches] = await Promise.all([api.rankingsOfUsers(ids), Promise.all(ids.map((id) => api.getWatchlist(id)))]);
+  let rows, watches;
+  try { [rows, watches] = await Promise.all([api.rankingsOfUsers(ids), Promise.all(ids.map((id) => api.getWatchlist(id)))]); } catch (e) { out.innerHTML = problemHTML(e); return; }
   const G = genres().length;
   const members = [{ id: S.me.id, rows: myRows(), watch: S.watch }, ...ids.map((id, i) => ({ id, rows: rows.filter((r) => r.user_id === id), watch: watches[i] }))];
   const seen = new Set(members.flatMap((m) => m.rows.map((r) => r.film_id)));

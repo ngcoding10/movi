@@ -100,7 +100,7 @@ def load():
     posters = [] if ADS else json.loads((ROOT / "tools" / "posters.json").read_text(encoding="utf-8"))
     films = []
     for n in range(0, len(idx["films"]), idx["shard"]):
-        for k, d in enumerate(data("details", f"{n // idx['shard']}.json")):
+        for k, d in enumerate(data("film", f"{n // idx['shard']}.json")):
             i = n + k
             title, year, g, pop = idx["films"][i][:4]
             cast, plot, href, directors, countries, minutes, credit = (d + [None] * 7)[:7]

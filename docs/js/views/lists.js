@@ -5,12 +5,13 @@ import { BUCKETS } from "../model.js";
 import { api } from "../api/index.js";
 import { S, myRows, rankedCount, scoreOf } from "../state.js";
 import { renderToRank } from "./torank.js";
-import { posterHTML, cardHTML, scoreHTML, emptyHTML, avatarHTML, nameHTML, spinnerHTML, problemHTML, thisDevice, yearText, titleYear } from "../ui.js";
+import { posterHTML, cardHTML, scoreHTML, emptyHTML, avatarHTML, nameHTML, spinnerHTML, problemHTML, thisDevice, drawInParts, goal, yearText, titleYear } from "../ui.js";
 
 const LQ = { bucket: "all", genre: "", decade: "", sort: "rank", q: "", year: "" };
 
-export function listRowsHTML(rows, { showNote = true, owner = true } = {}) {
-  return rows.map((r) => {
+export function drawRows(el, rows, { showNote = true, owner = true } = {}) {
+  if (!rows.length) { el.partly?.disconnect(); el.innerHTML = emptyHTML({ title: owner ? "No matches" : "Nothing here", text: owner ? "Try clearing a filter." : "" }); return; }
+  drawInParts(el, rows, (r) => {
     const f = film(r.film_id);
     const bits = [...(f.year ? [f.year] : []), ...genreNames(f).slice(0, 2)];
     if (r.watched_where) bits.push(r.watched_where);
@@ -18,7 +19,7 @@ export function listRowsHTML(rows, { showNote = true, owner = true } = {}) {
     return `<button class="rowi" data-film="${f.id}"><span class="n">${r.overall}</span>${posterHTML(f, "s")}
       <span class="rinfo"><span class="t">${esc(f.title)}</span><span class="sub">${esc(bits.join(" · "))}</span>${showNote && r.note ? `<span class="rnote">“${esc(r.note.slice(0, 120))}${r.note.length > 120 ? "…" : ""}”</span>` : ""}</span>
       ${scoreHTML(r.score)}</button>`;
-  }).join("") || emptyHTML({ title: owner ? "No matches" : "Nothing here", text: owner ? "Try clearing a filter." : "" });
+  });
 }
 
 export function filterRows(rows, Q) {
@@ -95,8 +96,8 @@ export async function renderLists(view, tab = "been") {
     return;
   }
   body.innerHTML = listControlsHTML(rows, LQ) + `<div class="rows" id="rows"></div>`;
-  const draw = () => { $("#rows").innerHTML = listRowsHTML(filterRows(rows, LQ)); };
-  bindListControls(body, LQ, draw);
+  const draw = () => drawRows($("#rows"), filterRows(rows, LQ));
+  bindListControls(body, LQ, () => { goal.y = 0; draw(); });
   draw();
 }
 
@@ -105,10 +106,11 @@ function renderWant(body) {
     body.innerHTML = emptyHTML({ title: "Nothing saved yet", text: "Save a film to keep it here.", action: `<a class="btn primary" href="#/discover">Find films</a>` });
     return;
   }
-  body.innerHTML = `<div class="grid quick mt-4">${S.watch.map((w) => cardHTML(film(w.film_id), {
-      label: w.from_user ? "Recommended" : `Saved ${timeAgo(w.created_at)}`,
-      acts: `<div class="acts"><button data-act="rank" data-id="${w.film_id}">Rank</button><button data-act="unwatch" data-id="${w.film_id}">Remove</button></div>`,
-    })).join("")}</div>`;
+  body.innerHTML = `<div class="grid quick mt-4"></div>`;
+  drawInParts(body.firstElementChild, S.watch, (w) => cardHTML(film(w.film_id), {
+    label: w.from_user ? "Recommended" : `Saved ${timeAgo(w.created_at)}`,
+    acts: `<div class="acts"><button data-act="rank" data-id="${w.film_id}">Rank</button><button data-act="unwatch" data-id="${w.film_id}">Remove</button></div>`,
+  }), { height: 100 });
 }
 
 async function renderRecs(body) {

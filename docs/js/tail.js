@@ -1,7 +1,7 @@
 // Search in the part of the catalogue that isn't downloaded at the start: some 390,000 lesser-known films.
 // tools/build_catalogue.py lists them under every word of their titles, in alphabetical files of about 25 KB
 // (data/find/N.json); a search reads the one or few files that cover its most telling word.
-import { dataFile, film, filmCount, coreCount, placeTail, namesOf, relevance, searchFilms, genreIndex, YEAR } from "./films.js";
+import { dataFile, keepFile, film, filmCount, coreCount, allFilmsHere, loadFilms, typosReady, FEW, placeTail, namesOf, relevance, searchFilms, genreIndex, YEAR } from "./films.js";
 import { norm } from "./util.js";
 
 // Lower case without accents, words of any alphabet. The same as `fold` in tools/build_catalogue.py: change both or neither.
@@ -15,10 +15,7 @@ const MAX_FILES = 4;     // read at most this many files for one search
 let starts = null;       // first word of each file
 const files = new Map();
 const findIndex = async () => (starts ||= await dataFile("find/index.json"));
-const findFile = (n) => {
-  if (!files.has(n)) files.set(n, dataFile(`find/${n}.json`).catch((e) => { files.delete(n); throw e; }));
-  return files.get(n);
-};
+const findFile = (n) => keepFile(files, n, () => dataFile(`find/${n}.json`), 16);
 
 // Files that may hold words beginning with w: those that start inside the range, and the one before it.
 const lower = (w) => { let a = 0, b = starts.length; while (a < b) { const m = (a + b) >> 1; if (starts[m] < w) a = m + 1; else b = m; } return a; };
@@ -116,14 +113,30 @@ const arrange = (films, sort) => {
  * Returns a function that cancels the second call.
  */
 export function searchAll(opts, show) {
-  const core = searchFilms(opts);
   let live = true;
-  if (!opts.q?.trim()) { show(core, "done"); return () => {}; }
-  show(core, "more");
-  searchTail(opts).then(
-    (more) => { if (live) show(mergeResults(core, more, opts), "done"); },
-    () => { if (live) show(core, "partial"); },
-  );
+  const search = async () => {
+    if (!live) return;
+    if (!opts.q?.trim()) return show(searchFilms(opts), "done");
+    // On a slow phone the index for misspelled titles may still be in the making: what was found so far is shown first.
+    const making = typosReady();
+    let core = searchFilms({ ...opts, typos: !making });
+    show(core, "more");
+    const rest = searchTail(opts).catch(() => null);
+    if (making && core.length < FEW) {
+      await making;
+      if (!live) return;
+      core = searchFilms(opts);
+      show(core, "more");
+    }
+    const more = await rest;
+    if (live) show(more ? mergeResults(core, more, opts) : core, more ? "done" : "partial");
+  };
+  if (allFilmsHere()) search();
+  else {
+    // The 1,000 best-known films are here already: what they answer comes at once.
+    show(searchFilms(opts), "more");
+    loadFilms().then(search, () => { if (live) show(searchFilms(opts), "partial"); });
+  }
   return () => { live = false; };
 }
 

@@ -8,8 +8,9 @@ TMDB lets a site show its posters free of charge only while the site is non-comm
 docs/config.js is empty, Movi shows TMDB posters with the credit TMDB asks for; as soon as a publisher ID is set,
 nothing may be loaded from TMDB, linked to it or credited to it, and the posters are free pictures from Wikimedia
 Commons or drawn by Movi. The app reads the setting itself (docs/js/films.js). The rest is done here: the marked parts
-of the HTML pages, the poster files, the TMDB logo, the list pages and the guides. tools/go_live.py runs this for you.
+of the HTML pages, the picture files (data/pics) and the start file (data/start.json), the TMDB logo, the list pages and the guides. tools/go_live.py runs this for you.
 """
+import hashlib
 import json
 import re
 import shutil
@@ -22,7 +23,8 @@ DOCS = ROOT / "docs"
 CONFIG = DOCS / "config.js"
 POSTERS = ROOT / "tools" / "posters.json"
 LOGO = ROOT / "tools" / "tmdb-logo.svg"
-POSTER_SHARD = 1000      # the same as in docs/js/films.js
+PIC_SHARD = 500          # the same as in docs/js/films.js
+START_FILMS, START_GENRE = 450, 40       # data/start.json: the best-known films, and at least this many of every genre
 
 # name -> (while there are no ads, with ads). A part looks like this in a page: <!-- mode:name -->...<!-- /mode -->
 PARTS = {
@@ -95,6 +97,8 @@ FILMS = re.compile(r"<!-- films -->.*?<!-- /films -->", re.S)
 
 
 def with_parts(text, ads):
+    if START.search(text):
+        text = START.sub(lambda m: start_link(ads), text)
     if FILMS.search(text):     # the size of the catalogue, rounded down
         total = json.loads((DOCS / "data" / "index.json").read_text(encoding="utf-8"))["total"]
         text = FILMS.sub(f"<!-- films -->{total // 1000 * 1000:,}<!-- /films -->", text)
@@ -107,8 +111,12 @@ def problems():
     bad = [f"{p.name} is written for the other setting, or for a catalogue of another size" for p in pages() if with_parts(p.read_text(encoding="utf-8"), ads) != p.read_text(encoding="utf-8")]
     if (DOCS / "tmdb-logo.svg").exists() == ads:
         bad.append("tmdb-logo.svg is there" if ads else "tmdb-logo.svg is missing")
-    if (DOCS / "data" / "posters").is_dir() == ads:
-        bad.append("data/posters is there" if ads else "data/posters is missing")
+    have = {p.name: p.read_text(encoding="utf-8") for p in (DOCS / "data" / "pics").glob("*.json")}
+    if have != picture_files(ads):
+        bad.append("data/pics is made for the other setting, or for other films")
+    start = DOCS / "data" / "start.json"
+    if not start.exists() or start.read_text(encoding="utf-8") != start_file(ads):
+        bad.append("data/start.json is made for the other setting, or for other films")
     if ads:
         for p in [*pages(), *sorted((DOCS / "lists").glob("*.html")), *sorted((DOCS / "guides").glob("*.html"))]:
             if re.search(r"tmdb|themoviedb|wikipedia/en/", p.read_text(encoding="utf-8"), re.I):
@@ -118,16 +126,49 @@ def problems():
     return bad
 
 
-def write_posters(ads):
-    folder = DOCS / "data" / "posters"
-    shutil.rmtree(folder, ignore_errors=True)
-    if ads:
-        return
-    folder.mkdir()
-    posters = json.loads(POSTERS.read_text(encoding="utf-8"))
+def compact(data):
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
+def pictures(ads):
+    """The picture of every core film: a TMDB poster ("/abc.jpg", never with ads), else a free one (see build_catalogue.py), else 0."""
+    art = json.loads((DOCS / "data" / "art.json").read_text(encoding="utf-8"))
     core = len(json.loads((DOCS / "data" / "index.json").read_text(encoding="utf-8"))["films"])
-    for n in range(0, core, POSTER_SHARD):   # a file for every thousand films of the core, so none is ever "not found"
-        (folder / f"{n // POSTER_SHARD}.json").write_text(json.dumps(posters[n:n + POSTER_SHARD], ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    posters = [] if ads else json.loads(POSTERS.read_text(encoding="utf-8"))
+    return [(posters[i] if i < len(posters) else 0) or art.get(str(i), 0) for i in range(core)]
+
+
+def picture_files(ads):
+    pics = pictures(ads)
+    return {f"{n // PIC_SHARD}.json": compact(pics[n:n + PIC_SHARD]) for n in range(0, len(pics), PIC_SHARD)}
+
+
+def start_file(ads):
+    """The first screen's films, so that it doesn't wait for all 43,000: [id, title, year, genres, popularity, other names, picture]."""
+    index = json.loads((DOCS / "data" / "index.json").read_text(encoding="utf-8"))
+    films, pics = index["films"], pictures(ads)
+    order = sorted(range(len(films)), key=lambda i: (-films[i][3], i))
+    chosen = set(order[:START_FILMS])
+    for g in range(len(index["genres"])):
+        chosen.update([i for i in order if g in films[i][2]][:START_GENRE])
+    return compact({"genres": index["genres"], "films": [[i, *films[i][:4], films[i][4] if len(films[i]) > 4 else 0, pics[i]] for i in sorted(chosen)]})
+
+
+START = re.compile(r"<!-- start -->.*?<!-- /start -->", re.S)
+
+
+def start_link(ads):
+    """Asks for the start file as soon as the page is read. Its address changes with its content."""
+    return f'<!-- start --><link rel="preload" as="fetch" crossorigin id="start-films" href="data/start.json?v={hashlib.sha1(start_file(ads).encode()).hexdigest()[:12]}"><!-- /start -->'
+
+
+def write_pictures(ads):
+    folder = DOCS / "data" / "pics"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    for name, text in picture_files(ads).items():
+        (folder / name).write_text(text, encoding="utf-8")
+    (DOCS / "data" / "start.json").write_text(start_file(ads), encoding="utf-8")
 
 
 def apply():
@@ -142,7 +183,7 @@ def apply():
         (DOCS / "tmdb-logo.svg").unlink(missing_ok=True)
     else:
         shutil.copyfile(LOGO, DOCS / "tmdb-logo.svg")
-    write_posters(ads)
+    write_pictures(ads)
     for script in ("build_lists.py", "build_guides.py"):
         subprocess.run([sys.executable, str(ROOT / "tools" / script)], check=True)
     left = problems()

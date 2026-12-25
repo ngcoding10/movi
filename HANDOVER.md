@@ -172,7 +172,7 @@ The film database is fetched with `cache: "force-cache"` and versioned URLs (`do
 ## 8. Static film database (no backend)
 
 - About 433,000 films. **A film's id is its position in the catalogue: never re-sort, never delete, only add at the end.** Since December 2026 ids go beyond `docs/data/index.json` (the 43,000 best-known films): the rest are in `docs/data/more/N.json`, found by id, and `docs/data/find/N.json`, found by title.
-- `docs/data/details/N.json`: descriptions, cast, directors, countries, running times of the core films. `docs/data/art.json`: free pictures, read when a film without a TMDB poster is shown. `docs/data/posters/N.json`: TMDB posters, there only while the site has no ads.
+- `docs/data/start.json`: the 1,000 best-known films, all the first screen needs. `docs/data/film/N.json`: everything about 50 core films each (descriptions, cast, directors, countries, running times). `docs/data/pics/N.json`: the pictures of 500 core films each (TMDB posters only while the site has no ads). `docs/data/art.json`: the free pictures, read by the tools.
 - Built offline by `tools/build_catalogue.py` from Wikidata; the README has the commands. `tools/fetch_tmdb_posters.py` needs `TMDB_API_KEY` in the environment (never committed).
 
 ---

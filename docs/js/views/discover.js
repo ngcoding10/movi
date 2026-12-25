@@ -219,23 +219,46 @@ export async function drawResults() {
   stopSearch = searchAll(SQ, (all, state) => { if (el.isConnected && SQ.tab === "films") showFilms(el, all, state); });
 }
 
-// Drawn twice for one search: at once with the best-known films, then with matches from the whole catalogue.
+// Drawn twice for one search: at once with the best-known films, then with matches from the whole catalogue. What is
+// the same the second time stays as it is, and "Show more" adds to the end.
 let stopSearch = null;
+let found = [];
+const PAGE = 60;
 const bestKnown = () => ` best known of ${filmCount().toLocaleString()}. Type a title to search them all.`;
+const moreHTML = () => (found.length > SQ.page * PAGE ? `<div class="more"><button class="btn" data-act="more">Show more</button></div>` : "");
 function showFilms(el, all, state) {
-  const shown = all.slice(0, SQ.page * 60);
-  const held = el.contains(document.activeElement) ? document.activeElement.dataset.film : null;
-  const count = `${all.length.toLocaleString()} film${all.length === 1 ? "" : "s"}`;
+  const before = found.slice(0, SQ.page * PAGE).map((f) => f.id).join();
+  found = all;
+  const shown = all.slice(0, SQ.page * PAGE);
+  const typed = SQ.q.trim(), filtered = SQ.genre || SQ.decade;
   // Without a title to go by, the grid holds the core only: say so rather than look like that is all there is.
-  const note = state === "more" ? " · searching all films…" : state === "partial" ? " among the best known. The full catalogue can't be reached right now." : SQ.q.trim() ? "" : bestKnown();
+  const total = !typed && !filtered ? coreCount() : all.length;
+  const count = !typed && filtered && state === "more" ? "" : `${total.toLocaleString()} film${total === 1 ? "" : "s"}`;
+  const note = !typed && !filtered ? bestKnown() : state === "more" ? (count ? " · searching all films…" : "Searching all films…") : state === "partial" ? " among the best known. The full catalogue can't be reached right now." : "";
+  const grid = el.querySelector(".grid");
+  if (grid && all.length && shown.map((f) => f.id).join() === before) {
+    el.querySelector(".count").textContent = count + note;
+    el.querySelector(".more")?.remove();
+    grid.insertAdjacentHTML("afterend", moreHTML());
+    return;
+  }
+  const held = el.contains(document.activeElement) ? document.activeElement.dataset.film : null;
   el.innerHTML = all.length
-    ? `<div class="count" role="status">${count}${SQ.q.trim() || state !== "done" || all.length === coreCount() ? note : ""}</div>
-       <div class="grid">${shown.map((f) => cardHTML(f)).join("")}</div>
-       ${shown.length < all.length ? `<div class="more"><button class="btn" data-act="more">Show more</button></div>` : ""}`
+    ? `<div class="count" role="status">${count}${note}</div><div class="grid">${shown.map((f) => cardHTML(f)).join("")}</div>${moreHTML()}`
     : state === "more" ? spinnerHTML(`Searching ${filmCount().toLocaleString()} films…`)
     : state === "partial" ? emptyHTML({ title: "Nothing among the best-known films", text: "The full catalogue can't be reached right now. Check your connection and try again." })
     : emptyHTML({ title: "No films found", text: "Try a shorter title or clear the filters." });
   if (held) el.querySelector(`[data-film="${held}"]`)?.focus({ preventScroll: true });
 }
-export function moreResults() { SQ.page++; drawResults(); }
-
+export function moreResults() {
+  const grid = $("#results .grid");
+  if (!grid) return;
+  const next = found.slice(SQ.page * PAGE, ++SQ.page * PAGE);
+  grid.insertAdjacentHTML("beforeend", next.map((f) => cardHTML(f)).join(""));
+  // Focus moves on to the first of them, as the button may be gone.
+  const button = $("#results .more");
+  const held = button?.contains(document.activeElement);
+  button?.remove();
+  grid.insertAdjacentHTML("afterend", moreHTML());
+  if (held) grid.querySelector(`[data-film="${next[0]?.id}"]`)?.focus({ preventScroll: true });
+}

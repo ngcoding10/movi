@@ -3,7 +3,7 @@ import { DATA_VERSION, SIZE } from "./data-version.js";
 import { createFuzzyIndex } from "./fuzzy.js";
 
 // Versioned URLs: the browser may reuse its copy without asking the server, until the data changes.
-const dataUrl = (path) => fetch(`data/${path}?v=${DATA_VERSION}`, { cache: "force-cache" });
+const dataUrl = (path) => fetch(`data/${path}${path.includes("?") ? "&" : "?"}v=${DATA_VERSION}`, { cache: "force-cache" });
 /** A data file, tried twice. Rejects when it can't be had (offline, or not there). */
 export async function dataFile(path) {
   for (let left = 1; ; left--) {
@@ -18,63 +18,88 @@ export async function dataFile(path) {
   }
 }
 
-// The catalogue has two parts (see tools/build_catalogue.py). The best-known films, the "core", arrive when the
-// site opens; browsing, suggestions and the instant search use those. All others are fetched in small files when
-// something needs them: a search (tail.js), a saved list, a link to a film. A film's id says which part it is in.
-let DB = null;
-let ready = null;
+// The catalogue comes in parts (see tools/build_catalogue.py and tools/site_mode.py):
+//   the start   the 1,000 best-known films with their pictures, one small file: the first screen needs no more
+//   the core    43,000 films, for searching and everything that looks at many films. Fetched when somebody needs it, or
+//               once the first screen stands
+//   the others  390,000 films in small files, fetched for a search (tail.js), a saved list or a link to a film
+// A film's id is its position in the catalogue. It never changes (rankings are saved by id), and tells which part a
+// film is in.
+let DB = null;               // {genres, films (by id), byPop, genreFreq}
+let whole = false;           // all of the core is here
+let starting = null, loading = null;
 const tail = new Map();      // id -> film, for every film outside the core met so far
-const shardCache = new Map();
 
+/** The start, or more: enough for Discover, the welcome page and any one film. */
+export function loadStart() {
+  if (DB) return Promise.resolve();
+  return (starting ||= readStart().catch(() => loadFilms()).finally(() => { starting = null; }));
+}
+/** The whole core. */
 export function loadFilms() {
-  return (ready ||= load().catch((e) => { ready = null; throw e; }));
+  return (loading ||= readCore().catch((e) => { loading = null; throw e; }));
 }
 
-// A film of the core. Its title is normalised for searching when that is first needed, which prepareTitles spreads out:
+// A film of the core. Its title is normalised for searching when that is first needed, which prepareSearch spreads out:
 // doing all of them at once would hold up a slow phone just as the first screen appears.
+// `alt`: a film's other names ("Se7en" for "Seven"), so search and list matching find it either way.
+// `pic`: its picture as in data/pics, 0 when it has none, undefined while that isn't known.
 class CoreFilm {
   #n = null;
-  constructor(id, [title, year, g, pop, alt]) {
-    Object.assign(this, { id, title, year, g, pop, art: 0 });
-    // `alt`: a film's other names ("Se7en" for "Seven"), so search and list matching find it either way.
-    this.alt = (alt || []).map(norm).filter(Boolean);
-  }
+  #alt = null;
+  constructor(id, [title, year, g, pop, alt], pic) { Object.assign(this, { id, title, year, g, pop, pic }); this.#alt = alt || []; }
   get n() { return (this.#n ??= norm(this.title)); }
+  get alt() { return Array.isArray(this.#alt) ? (this.#alt = { names: this.#alt.map(norm).filter(Boolean) }).names : this.#alt.names; }
+  /** The free picture (not a TMDB poster), when it has one. */
+  get art() { return this.pic && this.pic[0] !== "/" ? this.pic : 0; }
 }
-function prepareTitles(films, from = 0) {
-  const end = Math.min(films.length, from + 3000);
-  for (let i = from; i < end; i++) films[i].n;
-  if (end < films.length) setTimeout(prepareTitles, 30, films, end);
+const byFame = (a, b) => b.pop - a.pop || a.id - b.id;
+// New films are added at the end of the catalogue, so anything that wants "most popular first" uses byPop, not the ids.
+function database(genres, films, byPop) {
+  const counts = new Array(genres.length).fill(0);
+  const known = byPop.slice(0, 3000);
+  known.forEach((f) => f.g.forEach((g) => counts[g]++));
+  return { genres, films, byPop, genreFreq: counts.map((c) => Math.max(c, 1) / known.length) };
+}
+const pause = () => new Promise((r) => setTimeout(r));
+
+async function readStart() {
+  // The address stands in index.html, where the browser sees it first.
+  const res = await fetch(document.getElementById("start-films").href, { cache: "force-cache" });
+  if (!res.ok) throw new Error(`start ${res.status}`);
+  const { genres, films } = await res.json();
+  if (DB) return;
+  const all = [];
+  for (const [id, title, year, g, pop, alt, pic] of films) all[id] = new CoreFilm(id, [title, year, g, pop, alt], pic);
+  DB = database(genres, all, all.filter(Boolean).sort(byFame));
 }
 
-async function load() {
+async function readCore() {
   const raw = await dataFile("index.json");
-  const db = {
-    genres: raw.genres,
-    shard: raw.shard,
-    more: raw.more,
-    total: raw.total,
-    films: raw.films.map((row, id) => new CoreFilm(id, row)),
-  };
-  // A film's id is its position in the catalogue and never changes (rankings are saved by id), so new films
-  // are added at the end. Anything that wants "most popular first" uses this order, not the ids.
-  db.byPop = [...db.films].sort((a, b) => b.pop - a.pop || a.id - b.id);
-  const counts = new Array(db.genres.length).fill(0);
-  db.byPop.slice(0, 3000).forEach((f) => f.g.forEach((g) => counts[g]++));
-  db.genreFreq = counts.map((c) => Math.max(c, 1) / 3000);
+  const films = [];
+  // In portions, so that the page keeps answering to a finger meanwhile.
+  for (let i = 0; i < raw.films.length; i++) {
+    if (i && i % 6000 === 0) await pause();
+    films.push(new CoreFilm(i, raw.films[i], DB?.films[i]?.pic));
+  }
+  await pause();
+  const db = database(raw.genres, films, [...films].sort(byFame));
+  DB?.films.forEach((f, id) => { if (f.pic !== undefined) films[id].pic = f.pic; });     // (learnt since)
   DB = db;
-  setTimeout(prepareTitles, 300, db.films);
-  return DB;
+  whole = true;
+  setTimeout(prepareSearch, 400);
 }
 
 export const genreFreq = (name) => DB.genreFreq[DB.genres.indexOf(name)] ?? 0.05;
 
-/** False until the film database has arrived; the welcome page can be drawn before it does. */
+/** False until the first films have arrived; some screens can be drawn before they do. */
 export const filmsLoaded = () => DB !== null;
-/** How many films there are in all (known before the database arrives), and how many of them are here from the start. */
-export const filmCount = () => DB?.total ?? SIZE.total;
-export const coreCount = () => DB?.films.length ?? SIZE.core;
-/** Every core film, most popular first. */
+/** Whether all of the core is here: before that, only the best-known films can be found. */
+export const allFilmsHere = () => whole;
+/** How many films there are in all, and how many of them are in the core. */
+export const filmCount = () => SIZE.total;
+export const coreCount = () => SIZE.core;
+/** Every core film that is here, most popular first. */
 export const allFilms = () => DB.byPop;
 /** A film's title and other names, normalised for matching. */
 export const namesOf = (f) => (f.alt.length ? [f.n, ...f.alt] : [f.n]);
@@ -82,10 +107,10 @@ export const genres = () => DB?.genres ?? [];
 export const genreNames = (f) => f.g.map((i) => DB.genres[i]);
 export const genreIndex = (name) => DB.genres.indexOf(name);
 /** True for every id the catalogue has, whether or not that film is here yet. */
-export const isFilmId = (id) => Number.isInteger(id) && id >= 0 && id < DB.total;
+export const isFilmId = (id) => Number.isInteger(id) && id >= 0 && id < SIZE.total;
 
 // Stands in for a film whose file hasn't arrived (or can't: offline). It becomes the real one in place.
-const blank = (id) => ({ id, title: "Film not loaded", year: 0, g: [], pop: 0, art: 0, n: "", alt: [], missing: true });
+const blank = (id) => ({ id, title: "Film not loaded", year: 0, g: [], pop: 0, pic: 0, art: 0, n: "", alt: [], missing: true });
 
 /**
  * The film with this id. Always an object, so one unreachable file never breaks a list: a film that isn't here
@@ -102,43 +127,66 @@ export function film(id) {
 export function placeTail(id, [title, year, g, links, alt, art]) {
   const f = film(id);
   if (f.missing) {
-    Object.assign(f, { title, year, g: g || [], pop: Math.min(links, 14), art: art || 0, n: norm(title), alt: (alt || []).map(norm).filter(Boolean) });
+    Object.assign(f, { title, year, g: g || [], pop: Math.min(links, 14), pic: art || 0, art: art || 0, n: norm(title), alt: (alt || []).map(norm).filter(Boolean) });
     delete f.missing;
   }
   return f;
 }
 
-const moreFile = (n) => {
-  if (!shardCache.has(n)) {
-    shardCache.set(n, dataFile(`more/${n}.json`).then((rows) => {
-      const from = DB.films.length + n * DB.more;
-      rows.forEach((row, k) => placeTail(from + k, row));
-      return rows;
-    }).catch((e) => { shardCache.delete(n); throw e; }));
-  }
-  return shardCache.get(n);
-};
-const moreShardOf = (id) => Math.floor((id - DB.films.length) / DB.more);
+// Files read lately: a visit that opens hundreds of films doesn't keep them all.
+const READ = 24;
+const files = new Map();
+export function keepFile(map, key, read, most = READ) {
+  const have = map.get(key);
+  if (have) { map.delete(key); map.set(key, have); return have; }       // (used again: now the last to go)
+  const file = read().catch((e) => { map.delete(key); throw e; });
+  map.set(key, file);
+  if (map.size > most) map.delete(map.keys().next().value);
+  return file;
+}
+const moreFile = (n) => keepFile(files, `more/${n}`, () => dataFile(`more/${n}.json`).then((rows) => {
+  rows.forEach((row, k) => placeTail(SIZE.core + n * SIZE.more + k, row));
+  return rows;
+}));
+// 50 core films with all that is known of them. Each row ends with what index.json says about the film.
+const coreFile = (n) => keepFile(files, `film/${n}`, () => dataFile(`film/${n}.json`).then((rows) => {
+  if (!whole) rows.forEach((row, k) => { DB.films[n * SIZE.shard + k] ||= new CoreFilm(n * SIZE.shard + k, row.slice(7)); });
+  return rows;
+}));
+const fileOf = (id) => (id < SIZE.core ? coreFile(Math.floor(id / SIZE.shard)) : moreFile(Math.floor((id - SIZE.core) / SIZE.more)));
 
 /**
  * Makes sure these films are here. Never fails and never waits long: whatever can't be had stays `missing`,
  * and a "movi:films" event says when it turns up after all.
  */
 export async function ensureFilms(ids) {
-  try { await loadFilms(); } catch { return; }
-  const wanted = new Set(ids.filter((id) => isFilmId(id) && film(id).missing).map(moreShardOf));
-  if (!wanted.size) return;
+  try { await loadStart(); } catch { return; }
+  const missing = () => ids.filter((id) => isFilmId(id) && film(id).missing);
+  let wanted = missing();
+  // One film has a small file of its own; for a whole list the core is quicker.
+  if (!whole && wanted.filter((id) => id < SIZE.core).length > 2) { await loadFilms().catch(() => {}); wanted = missing(); }
+  if (!wanted.length) return;
   let late = false;
-  const all = Promise.all([...wanted].map((n) => moreFile(n).then(() => true, () => false)));
+  const one = new Map(wanted.map((id) => [id < SIZE.core ? `c${Math.floor(id / SIZE.shard)}` : `m${Math.floor((id - SIZE.core) / SIZE.more)}`, id]));
+  const all = Promise.all([...one.values()].map((id) => fileOf(id).then(() => true, () => false)));
   all.then((ok) => { if (late && ok.some(Boolean)) document.dispatchEvent(new CustomEvent("movi:films")); });
   await Promise.race([all, new Promise((r) => setTimeout(() => { late = true; r(); }, 6000))]);
 }
 addEventListener("online", async () => {
+  for (const [n, rows] of picFiles) if (rows?.failed) picFiles.delete(n);
+  if (!DB) return;
   const lost = [...tail.values()].filter((f) => f.missing).map((f) => f.id);
   if (!lost.length) return;
   await ensureFilms(lost);
   if (lost.some((id) => !film(id).missing)) document.dispatchEvent(new CustomEvent("movi:films"));
 });
+/** Forgets films outside the core that nothing needs any more, once a long visit has gathered many of them. */
+export function trimFilms(needed) {
+  if (tail.size < 3000) return;
+  const keep = needed();
+  for (const id of tail.keys()) if (!keep.has(id)) tail.delete(id);
+  files.clear();      // (reading a file is what brings its films back)
+}
 
 // ---------- Posters ----------
 // Two sources of artwork, and one rule: posters from TMDB may only be shown while the site carries no ads, so a
@@ -146,24 +194,16 @@ addEventListener("online", async () => {
 // A film with neither gets a poster drawn by Movi (title-poster.js). Posters that Wikipedia itself hosts are "fair
 // use" there and not free to use, so Movi never shows those. Which film has what is read when a poster is needed.
 export const freeArtOnly = /^ca-pub-\d+$/.test(window.MOVI_CONFIG?.adsense?.client || "");
-const POSTER_SHARD = 1000;
-const posterShards = new Map();   // n -> array of posters, or null while it is on its way
-let posterTimer;
-const postersArrived = () => { clearTimeout(posterTimer); posterTimer = setTimeout(() => document.dispatchEvent(new CustomEvent("movi:posters")), 30); };
-function loadPosters(n) {
-  if (posterShards.has(n)) return;
-  posterShards.set(n, null);
-  dataFile(`posters/${n}.json`).catch(() => []).then((rows) => { posterShards.set(n, rows); postersArrived(); });
-}
-let artHere = false, artAsked = false;     // art.json: the free pictures of the core films
-function loadArt() {
-  if (artAsked) return;
-  artAsked = true;
-  dataFile("art.json").catch(() => ({})).then((art) => {
-    for (const id in art) if (DB.films[id]) DB.films[id].art = art[id];
-    artHere = true;
-    postersArrived();
-  });
+const PIC_SHARD = 500;            // the same as in tools/site_mode.py
+const picFiles = new Map();       // n -> the pictures of 500 core films, or null while they are on their way
+let picTimer;
+const picsArrived = () => { clearTimeout(picTimer); picTimer = setTimeout(() => document.dispatchEvent(new CustomEvent("movi:posters")), 30); };
+// (With ads the same file holds other pictures, so it gets another address: a browser may keep the old one for long.)
+const picPath = (n) => `pics/${n}.json${freeArtOnly ? "?free" : ""}`;
+function loadPics(n) {
+  if (picFiles.has(n)) return;
+  picFiles.set(n, null);
+  dataFile(picPath(n)).catch(() => Object.assign([], { failed: true })).then((rows) => { picFiles.set(n, rows); picsArrived(); });
 }
 
 const TMDB_SIZES = { s: "w185", m: "w342", l: "w500" };
@@ -179,23 +219,22 @@ function commonsUrl(art, size) {
 
 /** The film's artwork: {url, kind}, kind "poster" or "picture" (another image of the film); null when it has none; undefined while that isn't known yet. */
 export function artwork(f, size = "m") {
-  const core = f.id < DB.films.length;
-  if (core && !freeArtOnly) {
-    const n = Math.floor(f.id / POSTER_SHARD);
-    const rows = posterShards.get(n);
-    if (!rows) { loadPosters(n); return undefined; }
-    const p = rows[f.id % POSTER_SHARD];
-    if (p) return { kind: "poster", url: `https://image.tmdb.org/t/p/${TMDB_SIZES[size] || "w342"}${p}` };
+  if (f.id < SIZE.core && f.pic === undefined) {
+    const rows = picFiles.get(Math.floor(f.id / PIC_SHARD));
+    if (!rows) { loadPics(Math.floor(f.id / PIC_SHARD)); return undefined; }
+    if (rows.failed) return null;
+    f.pic = rows[f.id % PIC_SHARD] || 0;
   }
-  if (core && !artHere) { loadArt(); return undefined; }
+  if (f.pic?.[0] === "/") return freeArtOnly ? null : { kind: "poster", url: `https://image.tmdb.org/t/p/${TMDB_SIZES[size] || "w342"}${f.pic}` };
   return f.art ? { kind: f.art[0] === "p" ? "poster" : "picture", url: commonsUrl(f.art, size) } : null;
 }
 
 // ---------- Details ----------
-/** For a link to a film: asks for its file at the same time as the film list, so that both are here together. */
+/** For a link to a film: asks for its files before anything else is ready. */
 export function fetchAhead(id) {
-  const path = id < SIZE.core ? `details/${Math.floor(id / SIZE.shard)}.json` : `more/${Math.floor((id - SIZE.core) / SIZE.more)}.json`;
-  if (Number.isInteger(id) && id >= 0 && id < SIZE.total) dataUrl(path).catch(() => {});
+  if (!isFilmId(id)) return;
+  dataUrl(id < SIZE.core ? `film/${Math.floor(id / SIZE.shard)}.json` : `more/${Math.floor((id - SIZE.core) / SIZE.more)}.json`).catch(() => {});
+  if (id < SIZE.core) loadPics(Math.floor(id / PIC_SHARD));
 }
 
 const ARTICLE = { 1: (f) => f.title, 2: (f) => `${f.title} (film)`, 3: (f) => `${f.title} (${f.year} film)` };
@@ -205,15 +244,11 @@ export async function details(id) {
   const shape = (cast, plot, href, directors, countries, minutes, credit, about = "") =>
     ({ cast: cast || [], plot: plot || "", href: (href || "").replace(/ /g, "_"), directors: directors || [], countries: countries || [], minutes: minutes || 0, credit: credit || null, about: about || "" });
   try {
-    if (id >= DB.films.length) {
-      const rows = await moreFile(moreShardOf(id));
-      const [, , , , , , cast, about, article, directors, countries, minutes, credit] = rows[(id - DB.films.length) % DB.more] || [];
+    if (id >= SIZE.core) {
+      const [, , , , , , cast, about, article, directors, countries, minutes, credit] = (await fileOf(id))[(id - SIZE.core) % SIZE.more] || [];
       return shape(cast, "", ARTICLE[article]?.(film(id)) ?? article, directors, countries, minutes, credit, about);
     }
-    const n = Math.floor(id / DB.shard);
-    const key = `d${n}`;
-    if (!shardCache.has(key)) shardCache.set(key, dataFile(`details/${n}.json`).catch((e) => { shardCache.delete(key); throw e; }));
-    return shape(...((await shardCache.get(key))[id % DB.shard] || []));
+    return shape(...((await fileOf(id))[id % SIZE.shard] || []).slice(0, 7));
   } catch {
     return { ...shape(), failed: true };
   }
@@ -251,12 +286,37 @@ export function wikipediaSummary(href) {
 
 export const YEAR = /^(18[89]|19\d|20\d)\d$/;
 
-// Typo-tolerant index over every title and other name. Built the first time a search needs it
-// (a one-off cost), never at startup.
-let fuzzy = null;
-const fuzzyIndex = () => (fuzzy ||= createFuzzyIndex(DB.films, (f) => [f.title, ...f.alt], { weight: (f) => f.pop }));
+// Typo-tolerant index over every title and other name, in portions of 2,000 films: building one takes a few hundredths
+// of a second on a slow phone, so they are made one by one while nothing else goes on, and a search that comes before
+// that makes the rest itself.
+const PORTION = 2000;
+let fuzzy = [];
+function fuzzyIndex(upTo = Infinity) {
+  while (fuzzy.length < upTo && fuzzy.length * PORTION < DB.films.length) {
+    const from = fuzzy.length * PORTION;
+    fuzzy.push(createFuzzyIndex(DB.films.slice(from, from + PORTION), (f) => [f.title, ...f.alt], { weight: (f) => f.pop }));
+    fuzzy[fuzzy.length - 1].size;       // (asking for its size builds it)
+  }
+  return fuzzy;
+}
+const typosBuilt = () => whole && fuzzy.length * PORTION >= DB.films.length;
+/** Builds what is left of it without holding up the page. Null when it is all there. */
+export const typosReady = () => (typosBuilt() ? null : (async () => {
+  await loadFilms();
+  while (!typosBuilt()) { fuzzyIndex(fuzzy.length + 1); await pause(); }
+})());
+const idle = window.requestIdleCallback ? (fn) => requestIdleCallback(fn, { timeout: 4000 }) : (fn) => setTimeout(fn, 60);
+/** Gets search ready bit by bit once the core is here: first the titles for the ordinary search, then the index for typos. */
+function prepareSearch(from = 0) {
+  if (from < DB.films.length) {
+    const end = Math.min(DB.films.length, from + 1500);
+    for (let i = from; i < end; i++) { DB.films[i].n; DB.films[i].alt; }
+    return idle(() => prepareSearch(end));
+  }
+  if (!typosBuilt()) idle(() => { fuzzyIndex(fuzzy.length + 1); prepareSearch(from); });
+}
 // Below this many ordinary matches, misspelled ones are added after them.
-const FEW = 8;
+export const FEW = 8;
 
 /** How well a name fits the words typed: 3 the whole name, 2 its beginning, 1 a word in it starts that way, 0 somewhere inside, -1 not at all. */
 export function relevance(names, words) {
@@ -278,14 +338,22 @@ export function fuzzyFilms(q, { limit = 20, filter = null } = {}) {
   const years = tokens.filter((t) => YEAR.test(t)).map(Number);
   const text = tokens.filter((t) => !YEAR.test(t)).join(" ");
   if (!text) return [];
-  const hits = fuzzyIndex().search(text, { limit: years.length ? limit * 3 : limit, filter });
-  const films = hits.map((h) => h.item);
+  if (!whole) return [];
+  const most = years.length ? limit * 3 : limit;
+  // (Ordered as fuzzy.js orders them: in broad bands of likeness, best known first within one.)
+  const band = (x) => (x >= 0.999 ? 6 : Math.round(x * 5));
+  const hits = fuzzyIndex().flatMap((part) => part.search(text, { limit: most, filter }))
+    .sort((a, b) => band(b.score) - band(a.score) || b.item.pop - a.item.pop || b.score - a.score);
+  const films = hits.slice(0, most).map((h) => h.item);
   if (years.length) films.sort((a, b) => years.includes(b.year) - years.includes(a.year));
   return films.slice(0, limit);
 }
 
-/** The core films that match, best first. tail.js adds the matches from the rest of the catalogue. */
-export function searchFilms({ q = "", genre = "", decade = "", sort = "pop", exclude = null } = {}) {
+/**
+ * The core films that match, best first. tail.js adds the matches from the rest of the catalogue.
+ * `typos`: also look for misspelled titles when little is found.
+ */
+export function searchFilms({ q = "", genre = "", decade = "", sort = "pop", exclude = null, typos = true } = {}) {
   const tokens = norm(q).split(" ").filter(Boolean);
   const years = tokens.filter((t) => YEAR.test(t)).map(Number);
   const words = tokens.filter((t) => !YEAR.test(t));
@@ -318,7 +386,9 @@ export function searchFilms({ q = "", genre = "", decade = "", sort = "pop", exc
     az: (a, b) => a[1].n.localeCompare(b[1].n),
   };
   const found = out.sort(sorters[sort] || sorters.pop).map((x) => x[1]);
-  if (!words.length || found.length >= FEW) return found;
+  if (!typos || !words.length || found.length >= FEW) return found;
+  // What was typed is a title, or the beginning of one: nothing is misspelled, and look-alikes would only be in the way.
+  if (words.join("").length > 3 && found.some((f) => relevance(namesOf(f), words) >= 2)) return found;
   // Few or no matches: the title is probably misspelled. Near matches follow the ordinary ones.
   const have = new Set(found.map((f) => f.id));
   const near = fuzzyFilms(q, {

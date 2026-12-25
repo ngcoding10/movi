@@ -132,8 +132,11 @@ def main():
     n_core, more, shard = len(films["films"]), films["more"], films["shard"]
     n = sum(len(json.loads(p.read_text(encoding="utf-8"))) for p in (DOCS / "data" / "more").glob("*.json"))
     ok(n == films["total"] - n_core, "the files of lesser-known films hold every one of them")
-    n = sum(len(json.loads(p.read_text(encoding="utf-8"))) for p in (DOCS / "data" / "details").glob("*.json"))
-    ok(n == n_core, "the detail files hold every film of the core")
+    row = lambda n: json.loads((DOCS / "data" / "film" / f"{n}.json").read_text(encoding="utf-8"))
+    ok([r[7:] for n in range(-(-n_core // shard)) for r in row(n)] == films["films"], "the film files hold every film of the core, the same as in index.json")
+    start = json.loads((DOCS / "data" / "start.json").read_text(encoding="utf-8"))
+    ok(start["genres"] == films["genres"] and all(films["films"][i][:4] == rest[:4] for i, *rest in start["films"]), "the films of the first screen are the same as in index.json")
+    ok((DOCS / "data" / "start.json").stat().st_size < 120_000, "and their file is small")
     ok(all(f[0].strip() and 0 <= f[1] < 2040 and all(0 <= g < len(films["genres"]) for g in f[2]) for f in films["films"]), "every core film has a title, a sensible year and known genres")
 
     size = re.search(r"SIZE = \{ total: (\d+), core: (\d+), shard: (\d+), more: (\d+) \}", (DOCS / "js" / "data-version.js").read_text())
@@ -149,7 +152,7 @@ def main():
     art, uncredited = json.loads((DOCS / "data" / "art.json").read_text(encoding="utf-8")), []
     free = re.compile(r"CC0|CC BY(-SA)? \d(\.\d)?|Public domain", re.I)
     for n in range(0, n_core, shard):
-        rows = json.loads((DOCS / "data" / "details" / f"{n // shard}.json").read_text(encoding="utf-8"))
+        rows = json.loads((DOCS / "data" / "film" / f"{n // shard}.json").read_text(encoding="utf-8"))
         uncredited += [n + k for k, row in enumerate(rows) if str(n + k) in art and not (len(row) > 6 and row[6] and free.match(row[6][0]))]
     for p in (DOCS / "data" / "more").glob("*.json"):
         uncredited += [n_core + int(p.stem) * more + k for k, row in enumerate(json.loads(p.read_text(encoding="utf-8"))) if row[5:6] not in ([], [0]) and not (len(row) > 12 and row[12] and free.match(row[12][0]))]
@@ -179,7 +182,8 @@ def main():
             r = go("--adsense", "ca-pub-1234567890123456", "--slot", "default=1234567890")
             ok(r.returncode == 0, "go_live.py switches ads on", r.stdout + r.stderr)
             left = [p.relative_to(copy).as_posix() for p in (copy / "docs").rglob("*.html") if re.search(r"tmdb|wikipedia/en/", p.read_text(encoding="utf-8"), re.I)]
-            ok(not left and not (copy / "docs/data/posters").exists() and (copy / "docs/ads.txt").exists(), "with ads on, no page mentions TMDB and its files are gone", str(left[:5]))
+            tmdb = [p.name for p in [copy / "docs/data/start.json", *(copy / "docs/data/pics").glob("*.json")] if re.search(r'"/[\w-]+\.(jpg|png|svg)"', p.read_text(encoding="utf-8"))]
+            ok(not left and not tmdb and (copy / "docs/ads.txt").exists(), "with ads on, no page mentions TMDB and no film file names one of its posters", str(left[:5] + tmdb[:5]))
             dates = lambda root: (root / "docs/lists/sitemap.xml").read_text()
             ok(dates(copy) == dates(ROOT), "changing pictures doesn't make the list pages look newly written")
             r = go("--adsense", "off")

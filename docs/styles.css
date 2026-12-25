@@ -863,6 +863,12 @@ html:not(.js) .loading, .js:not(.hi) .boot, .hi .loading.first, .js .boot-note, 
   .chip, .pbtn, .btn.sm, .seg a, .seg button, .quick .card .acts button, .filters select, .filters input { min-height: 44px; }
   .seg a, .seg button { display: inline-flex; align-items: center; justify-content: center; }
   .pbtn { padding: var(--space-2) var(--space-3); }
+  /* Below 16px an iPhone zooms in on a field when it is touched. */
+  input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; }
+  /* Small words that are buttons: a finger needs more room than an eye. */
+  .section-head .link, .panel-card > .link { display: inline-flex; align-items: center; min-height: 44px; margin: -8px -10px -8px 0; padding: 0 10px; }
+  .topbar .logo { padding: 9px 12px 9px 0; }
+  .linkish, .statline a, .kept a { padding-block: 12px; margin-block: -12px; }
 }
 @media (max-width: 860px) {
   body::before { display: none; }
@@ -933,3 +939,5 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--accent-lt); outlin
 .kept a, .guest-note a, .statline a { color: var(--accent-lt); font-weight: 600; }
 .guest-note { font-weight: 400; font-size: var(--fs-sm); line-height: 1.5; }
 .guest-note svg { flex: none; }
+.list-end { display: block; height: 1px; }
+.rows > .rowi { content-visibility: auto; contain-intrinsic-size: auto 86px; }

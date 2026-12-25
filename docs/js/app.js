@@ -1,14 +1,15 @@
 import { $, esc, ICON, toast } from "./util.js";
-import { loadFilms, filmsLoaded, fetchAhead, film, isFilmId } from "./films.js";
+import { loadStart, loadFilms, filmsLoaded, allFilmsHere, trimFilms, fetchAhead, film, isFilmId } from "./films.js";
 import { initApi, api } from "./api/index.js";
 import { S, rankedIds, removeBacklog, rememberReturn, loadSession, refreshSession, clearSession, signedIn, guestHas, addWatch, removeWatch, skipFilm, removeRanking, follow, unfollow, removeFollower, refreshUnread } from "./state.js";
 import { flush, saveStatus, forgetOutbox, forgetGuest } from "./saves.js";
-import { fillMissingPosters, avatarHTML, closeModal, modalOpen, confirmDialog, spinnerHTML, emptyHTML, problemHTML, withTransition, thisDevice, onBackPress } from "./ui.js";
+import { fillMissingPosters, refreshMarks, avatarHTML, closeModal, modalOpen, confirmDialog, spinnerHTML, emptyHTML, problemHTML, withTransition, thisDevice, onBackPress, goal } from "./ui.js";
 import { openFilm, openWaiting, closeFilm, refreshFilm, refreshFilmPoster, recommendDialog, shareFilm, sheetFilmId } from "./film-sheet.js";
 import { startRank, startQueue, cancelRank, flowActive, flowAction, flowKey, quickAdd, quickPick, requireMe, requireKeep, setFlowDoneHandler } from "./rank-flow.js";
+import { keepOffline } from "./offline.js";
 import { runMatch, addReviewed, clearReview } from "./views/torank.js";
 import { renderFeed, feedMore, toggleLike, toggleComments, deleteComment, followBtnHTML } from "./views/feed.js";
-import { renderDiscover, renderDiscoverFrame, renderSearch, fillSearch, drawResults, moreResults, refreshQuick, shuffleQuick } from "./views/discover.js";
+import { renderDiscover, renderDiscoverFrame, renderSearch, fillSearch, moreResults, refreshQuick, shuffleQuick } from "./views/discover.js";
 import { renderLists, shareList } from "./views/lists.js";
 import { renderProfile, showFollows, shareProfile } from "./views/profile.js";
 import { renderLeaderboard, renderNotifications, renderPeople, renderTogether } from "./views/social.js";
@@ -17,12 +18,12 @@ import { signInWithGoogle, shuffleOnboarding, renderWelcome, fillWelcomeStage, r
 const view = () => $("#view");
 
 // ---------------- Router ----------------
-// `early`: how a signed-out visitor's screen is drawn before the films are here; `films`: what is left to do once they
-// are. The screens that need an account wait for the account and the films.
+// `early`: how a signed-out visitor's screen is drawn before the first films are here; `films`: what is left to do once
+// they are. `light`: the best-known films will do; the other screens wait until all of the core is here (films.js).
 const ROUTES = {
   feed: { auth: true, nav: "feed", render: (v) => renderFeed(v) },
-  discover: { nav: "discover", render: (v) => renderDiscover(v), early: (v) => renderDiscoverFrame(v), films: () => draw(current, true) },
-  search: { nav: "search", render: (v, a, p) => renderSearch(v, p), early: (v, a, p) => renderSearch(v, p), films: () => fillSearch() },
+  discover: { nav: "discover", light: () => !rankedIds().length, render: (v) => renderDiscover(v), early: (v) => renderDiscoverFrame(v), films: () => draw(current, true) },
+  search: { nav: "search", light: () => true, render: (v, a, p) => renderSearch(v, p), early: (v, a, p) => renderSearch(v, p), films: () => fillSearch() },
   lists: { keep: true, nav: "lists", render: (v, a) => renderLists(v, a[0] || (S.me || rankedIds().length || !S.watch.length ? "been" : "want")) },
   leaderboard: { nav: "leaderboard", render: (v) => renderLeaderboard(v), early: (v) => renderLeaderboard(v) },
   notifications: { auth: true, nav: "notifications", render: (v) => renderNotifications(v) },
@@ -30,9 +31,9 @@ const ROUTES = {
   together: { auth: true, nav: "discover", render: (v) => renderTogether(v) },
   settings: { auth: true, nav: "profile", render: (v) => renderSettings(v) },
   onboarding: { auth: true, nav: "", render: (v) => renderOnboarding(v) },
-  welcome: { guest: true, nav: "", render: (v) => renderWelcome(v), early: (v) => renderWelcome(v), films: () => fillWelcomeStage() },
-  join: { nav: "", render: (v) => renderJoin(v) },
-  trouble: { nav: "", render: (v) => { v.innerHTML = problemHTML({ code: "unavailable" }, { title: "Your account can't be reached right now", text: "Nothing is lost: your lists are in your account. You can search and browse films in the meantime.", extra: `<a class="btn" href="#/discover">Browse films</a>` }); } },
+  welcome: { guest: true, nav: "", light: () => true, render: (v) => renderWelcome(v), early: (v) => renderWelcome(v), films: () => fillWelcomeStage() },
+  join: { nav: "", light: () => true, render: (v) => renderJoin(v) },
+  trouble: { nav: "", light: () => true, render: (v) => { v.innerHTML = problemHTML({ code: "unavailable" }, { title: "Your account can't be reached right now", text: "Nothing is lost: your lists are in your account. You can search and browse films in the meantime.", extra: `<a class="btn" href="#/discover">Browse films</a>` }); } },
   u: { nav: "profile", render: (v, a) => renderProfile(v, decodeURIComponent(a[0] || ""), a[1]), early: (v, a) => renderProfile(v, decodeURIComponent(a[0] || ""), a[1]) },
 };
 
@@ -51,8 +52,27 @@ async function route({ back = false } = {}) {
   const id = filmIn(location.hash);
   if (id == null || (S.join && !S.me)) return drawPage(location.hash, back);
   // A film opens on top of a page: the one that is there, or the one that lay under it when they go back to it.
-  if (!current || current.name === "join") await drawPage(pageHash || (signedIn() ? "#/feed" : "#/discover"), back);
-  if (isFilmId(id) && filmIn(location.hash) === id) openFilm(id);
+  if (!current || current.name === "join") drawUnder(pageHash || (signedIn() ? "#/feed" : "#/discover"));
+  if (!isFilmId(id) || filmIn(location.hash) !== id) return;
+  const opened = openFilm(id);
+  // (A computer shows the page around the film.)
+  if (waiting && matchMedia("(min-width: 861px)").matches) opened.then(uncover);
+}
+// Whoever follows a link to a film came for the film: what lies under it is drawn when they close it.
+let waiting = false;
+function drawUnder(hash) {
+  const { name, args, params } = parse(hash);
+  waiting = true;
+  pageHash = hash;
+  current = drawn = { name: ROUTES[name] ? name : "discover", args, params };
+  document.body.dataset.route = current.name;
+  renderShell(ROUTES[current.name].nav);
+  if (current.name === "discover") { if (!early) renderDiscoverFrame(view()); } else view().innerHTML = spinnerHTML();
+}
+function uncover() {
+  if (!waiting) return;
+  waiting = false;
+  drawPage(pageHash);
 }
 async function drawPage(hash, back = false) {
   let { name, args, params } = parse(hash);
@@ -78,24 +98,28 @@ async function drawPage(hash, back = false) {
   current = { name, args, params };
   pageHash = hash;
   if (kept) return showKept(kept);
-  await draw(current);
-  if (back) scrollTo(0, visited.get(at)?.y || 0);
+  const y = (back && visited.get(at)?.y) || 0;
+  await draw(current, false, y);
+  if (y) scrollTo(0, y);
 }
 
 // Switching tabs within one screen (My lists tabs, a profile's tabs) swaps content in place.
 let drawn = null;
 const isTabSwitch = (a, b) => a && a.name === b.name && ["lists", "u"].includes(b.name) && (b.name !== "u" || a.args[0] === b.args[0]);
 
-async function draw(c, keepScroll = false) {
+async function draw(c, keepScroll = false, backTo = 0) {
   const r = ROUTES[c.name];
   const y = scrollY;
   const tabSwitch = !keepScroll && isTabSwitch(drawn, c);
+  goal.y = keepScroll ? y : backTo;
   drawn = c;
   document.body.dataset.route = c.name;
   renderShell(r.nav);
   const v = view();
   const render = async () => {
     try {
+      if (!allFilmsHere() && !r.light?.()) await loadFilms();
+      if (drawn !== c) return;
       await r.render(v, c.args, c.params);
     } catch (e) {
       if (e.code !== "unavailable") console.error(e);
@@ -128,8 +152,15 @@ if (!history.state?.n) history.replaceState({ ...history.state, n: at }, "");
 const visited = new Map();     // number -> {hash, y}: the page's address, and how far down they were
 const KEEP = ["discover", "search", "feed"];
 let keptPages = [];            // {name, n, me, drawn, nodes}
+// Films that are on the screen, on a page to go back to, or somebody's own.
+const filmsInUse = () => new Set([
+  ...rankedIds(), ...S.watch.map((w) => w.film_id), ...S.backlog.map((b) => b.film_id),
+  ...[document, ...keptPages.flatMap((k) => k.nodes).filter((x) => x.querySelectorAll)].flatMap((x) => [...x.querySelectorAll("[data-film]")].map((e) => Number(e.dataset.film))),
+]);
 function leavePage() {
+  trimFilms(filmsInUse);
   visited.set(at, { hash: pageHash, y: scrollY });
+  if (waiting) { waiting = false; return; }
   if (!drawn || !KEEP.includes(drawn.name)) return;
   keptPages = [...keptPages.filter((k) => k.name !== drawn.name), { name: drawn.name, n: at, me: S.me?.id, drawn, nodes: [...view().childNodes] }].slice(-3);
 }
@@ -172,7 +203,7 @@ window.addEventListener("hashchange", () => {
     // Still on the same page: another film on top of it, or back to the page itself, which is exactly as it was.
     if (film != null) return void route();
     if (sheetFilmId() != null) closeFilm();
-    if (location.hash === pageHash) return;
+    if (location.hash === pageHash) return uncover();
   }
   if (sheetFilmId() != null) closeFilm();
   leavePage();
@@ -197,6 +228,7 @@ function showFilm(id) {
 }
 function closeFilmView() {
   closeFilm();
+  uncover();
   const depth = history.state?.depth;
   if (depth) { closingAll = true; history.go(-depth); }
   else if (filmIn(location.hash) != null) history.replaceState({ n: at }, "", pageHash || "#/");
@@ -254,6 +286,7 @@ function renderShell(active) {
 }
 
 // A line under the top bar, only while something is wrong: what isn't in the account yet, and that it is safe.
+let newVersion = false;
 function drawSync() {
   const el = $("#sync");
   const { waiting, failing, why } = saveStatus();
@@ -263,11 +296,12 @@ function drawSync() {
     : why === "refused" ? `${n} couldn't be saved to your account yet. ${waiting === 1 ? "It's" : "They're"} kept on this ${thisDevice()}.`
     : failing ? `${off ? "You're offline." : "Movi's database can't be reached."} ${n} kept on this ${thisDevice()} and sent as soon as that works again.`
     : S.stale ? `${off ? "You're offline." : "Your account can't be reached right now."} These are your lists as this ${thisDevice()} last saw them.`
-    : S.trouble && current?.name !== "trouble" ? "Your account can't be reached right now." : "";
+    : S.trouble && current?.name !== "trouble" ? "Your account can't be reached right now."
+    : newVersion ? "Movi has been updated." : "";
   if (el.hidden !== !text || el.dataset.text !== text) {
     el.hidden = !text;
     el.dataset.text = text;
-    el.innerHTML = text ? `<span>${esc(text)}</span><button class="btn sm" data-act="retry">Try now</button>` : "";
+    el.innerHTML = !text ? "" : `<span>${esc(text)}</span>${text === "Movi has been updated." ? `<button class="btn sm" data-act="reload">Refresh</button>` : `<button class="btn sm" data-act="retry">Try now</button>`}`;
   }
 }
 document.addEventListener("movi:saves", drawSync);
@@ -311,8 +345,9 @@ function softRefresh() {
   if (n === "discover") {
     refreshQuick();
     const gone = new Set([...rankedIds(), ...S.skip]);
+    refreshMarks(view());
     document.querySelectorAll("#view .rail .card .hit").forEach((b) => { if (gone.has(Number(b.dataset.film))) b.closest(".card").remove(); });
-  } else if (n === "search") drawResults();
+  } else if (n === "search") refreshMarks(view());
   else if (["lists", "onboarding", "together"].includes(n) || (n === "u" && current.args[0] === S.me?.username)) rerender();
   refreshFilm();
 }
@@ -365,6 +400,7 @@ async function act(name, el) {
     // To the sign-in page, and back to this film afterwards.
     case "join-from": closeFilm(); rememberReturn(`#/film/${id}`); location.hash = "#/welcome"; return;
     case "retry": return tryAgain();
+    case "reload": return location.reload();
     case "recommend": if (requireMe()) recommendDialog(id); return;
     case "share-film": return shareFilm(id);
     case "share-list": return shareList();
@@ -461,7 +497,7 @@ async function act(name, el) {
 
 /** "Try again", wherever it stands: sends what waits, reads the account again and redraws the page. */
 async function tryAgain() {
-  const loaded = await loadFilms().then(() => true, () => false);
+  const loaded = await (booted && !allFilmsHere() ? loadFilms() : loadStart()).then(() => true, () => false);
   if (!loaded) return toast(navigator.onLine === false ? "Still no connection" : "Still can't be loaded. Try again in a minute.");
   if (!booted) return location.reload();
   if (S.trouble && !api.uid) await api.retry?.().catch(() => {});
@@ -519,36 +555,43 @@ const filmsFailed = () => {
   view().innerHTML = problemHTML({ code: "unavailable" }, { title: navigator.onLine === false ? "You're offline" : "The films couldn't be loaded", text: "Check your connection and try again. Everything you ranked and saved is safe." });
 };
 async function boot() {
-  const films = loadFilms();
-  films.catch(() => {});
-  if (parse().name === "film") fetchAhead(Number(parse().args[0]));
+  const start = loadStart();
+  start.catch(() => {});
+  if (filmIn(location.hash) != null) fetchAhead(filmIn(location.hash));
   try {
-    await initApi({ filmsReady: films });
+    await initApi({ films: loadFilms });
   } catch (e) {
     console.error(e);
     return filmsFailed();
   }
   api.onChange = () => refreshUnread();
-  // Someone's own data is fetched while the films are on their way. (In demo mode they are here by now.)
+  // Someone's own data is fetched while the films are on their way, and their pages need all of the core.
   const session = loadSession();
+  if (api.uid || guestHas()) loadFilms().catch(() => {});
   if (!api.uid && !S.trouble && !filmsLoaded()) drawEarly().catch(console.error);
   try {
-    await films;
+    await start;
   } catch {
     return filmsFailed();
   }
   await session;
   // New members land on onboarding from the home page only; a link to a specific page is respected.
   const atHome = ["", "#", "#/", "#/feed"].includes(location.hash);
-  if (S.me && !S.stale && atHome && needsOnboarding() && S.me.ranked_count === 0 && !S.backlog.length) history.replaceState({ n: at }, "", "#/onboarding");
+  const isNew = () => S.me && !S.stale && needsOnboarding() && S.me.ranked_count === 0 && !S.backlog.length;
+  // (This browser's copy may be from before they ranked films on another device, so the account itself is asked.)
+  if (atHome && isNew() && (await Promise.race([refreshSession(), new Promise((r) => setTimeout(r, 4000))])) && isNew()) history.replaceState({ n: at }, "", "#/onboarding");
   booted = true;
   // Still on the screen drawn early, still signed out: finish it, and leave the rest (and anything typed) as it is.
   if (early && early.raw === parse().raw && !signedIn() && !S.join) {
     pageHash = parse().name === "film" ? "#/discover" : location.hash;
     renderShell(ROUTES[early.name].nav);
-    await ROUTES[early.name].films?.();
-    if (parse().name === "film") await route();
+    if (filmIn(location.hash) != null) { current = null; await route(); } else await ROUTES[early.name].films?.();
   } else await route();
+  // The rest of the core comes once the first screen stands, or with the first touch: searching needs it.
+  const rest = () => { clearTimeout(soon); removeEventListener("pointerdown", rest, true); loadFilms().catch(() => {}); };
+  const soon = setTimeout(rest, 3000);
+  addEventListener("pointerdown", rest, true);
+  keepOffline(() => { newVersion = true; drawSync(); });
   setInterval(() => { if (document.visibilityState === "visible") refreshUnread(); }, 180000);
 }
 boot();

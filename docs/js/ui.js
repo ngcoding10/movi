@@ -17,7 +17,31 @@ window.moviPosterFailed = (img) => {
   if (f) box.innerHTML = titlePosterHTML(posterFacts(f));
   else img.remove();
 };
-const posterImg = (url) => `<img src="${esc(url)}"${seenPosters.has(url) ? ' class="in"' : ""} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="moviPoster(this)" onerror="moviPosterFailed(this)">`;
+const posterImg = (url) => `<img ${seenPosters.has(url) ? `src="${esc(url)}" class="in"` : `data-src="${esc(url)}"`} alt="" decoding="async" referrerpolicy="no-referrer" onload="moviPoster(this)" onerror="moviPosterFailed(this)">`;
+
+// A poster is fetched when it is about to be seen: a little more than half a screen below, or the next few in a row.
+// (The browser's own loading="lazy" starts several screens early, which on a phone is most of the page.)
+const nearby = new IntersectionObserver((seen) => {
+  for (const { isIntersecting, target } of seen) {
+    if (!isIntersecting) continue;
+    nearby.unobserve(target);
+    target.src = target.dataset.src;
+    target.removeAttribute("data-src");
+  }
+}, { rootMargin: "60% 40%", scrollMargin: "0px 40%" });
+new MutationObserver((changes) => {
+  for (const { addedNodes } of changes) {
+    for (const node of addedNodes) {
+      if (node.nodeType !== 1) continue;
+      if (node.dataset?.src) nearby.observe(node);
+      else for (const img of node.querySelectorAll("img[data-src]")) nearby.observe(img);
+    }
+  }
+}).observe(document.body, { childList: true, subtree: true });
+
+const phone = matchMedia("(max-width: 700px)");
+/** The size of a film's own large poster. On a phone that is the one its card has loaded already. */
+export const largeSize = () => (phone.matches ? "m" : "l");
 const posterFacts = (f) => ({ id: f.id, title: f.title, year: f.year, genres: genreNames(f) });
 
 /** What goes inside a poster frame: the film's artwork, or the poster Movi draws for it. */
@@ -39,11 +63,46 @@ export function scoreHTML(score, cls = "") {
   return `<span class="score ${bucketForScore(score)} ${cls}">${Number(score).toFixed(1)}</span>`;
 }
 
+// The person's own score, or the ribbon of the watchlist, on a film's card.
+const markHTML = (id) => {
+  const s = scoreOf(id);
+  return s ? `<span class="badge ${s.b}">${s.score.toFixed(1)}</span>` : isWatch(id) ? `<span class="ribbon" title="On your watchlist">${ICON.bookmark}</span>` : "";
+};
+/** Brings those up to date on cards that are drawn already. */
+export function refreshMarks(root) {
+  root.querySelectorAll(".card > .hit[data-film]").forEach((hit) => {
+    const card = hit.parentElement, now = markHTML(Number(hit.dataset.film));
+    const old = card.querySelector(":scope > .badge, :scope > .ribbon");
+    if ((old?.outerHTML || "") === now) return;
+    old?.remove();
+    card.insertAdjacentHTML("afterbegin", now);
+  });
+}
 export function cardHTML(f, { acts = "", label = "" } = {}) {
-  const s = scoreOf(f.id);
-  const badge = s ? `<span class="badge ${s.b}">${s.score.toFixed(1)}</span>` : "";
-  const rib = !s && isWatch(f.id) ? `<span class="ribbon" title="On your watchlist">${ICON.bookmark}</span>` : "";
-  return `<article class="card">${badge}${rib}<button class="hit" data-film="${f.id}" aria-label="${esc(titleYear(f))}">${posterHTML(f)}<div class="meta"><div class="t">${esc(f.title)}</div><div class="y">${label || yearText(f) || "Year unknown"}</div></div></button>${acts}</article>`;
+  return `<article class="card">${markHTML(f.id)}<button class="hit" data-film="${f.id}" aria-label="${esc(titleYear(f))}">${posterHTML(f)}<div class="meta"><div class="t">${esc(f.title)}</div><div class="y">${label || yearText(f) || "Year unknown"}</div></div></button>${acts}</article>`;
+}
+
+/** How far down the page that is about to be drawn will be scrolled (set in app.js): enough of a long list is drawn for that. */
+export const goal = { y: 0 };
+/**
+ * Draws a long list as it is scrolled: `first` items (or as many as `goal` needs, at `height` px each) and more when
+ * the end comes near.
+ */
+export function drawInParts(el, items, html, { first = 60, height = 80 } = {}) {
+  let n = Math.max(first, Math.ceil((goal.y + 2 * innerHeight) / height));
+  el.innerHTML = items.slice(0, n).map(html).join("");
+  el.partly?.disconnect();
+  if (n >= items.length) return;
+  const end = document.createElement("i");
+  end.className = "list-end";
+  el.append(end);
+  el.partly = new IntersectionObserver(([seen]) => {
+    if (!seen.isIntersecting) return;
+    end.insertAdjacentHTML("beforebegin", items.slice(n, n += first).map(html).join(""));
+    if (n >= items.length) { el.partly.disconnect(); end.remove(); }
+    else { el.partly.unobserve(end); el.partly.observe(end); }       // (still near the end? asks once more)
+  }, { rootMargin: "1500px" });
+  el.partly.observe(end);
 }
 
 export const railHTML = (films, opts) => `<div class="rail">${films.map((f) => cardHTML(f, opts?.(f))).join("")}</div>`;

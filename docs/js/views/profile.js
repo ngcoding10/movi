@@ -3,9 +3,9 @@ import { film, ensureFilms } from "../films.js";
 import { rowsWithScores, tasteMatch, tasteStats, archetype, streaks, goalProgress, badges } from "../model.js";
 import { api } from "../api/index.js";
 import { S, myRows } from "../state.js";
-import { avatarHTML, cardHTML, emptyHTML, spinnerHTML, sectionHTML, scoreHTML, posterHTML, railHTML, userRowHTML, openModal, demoTag, yearText } from "../ui.js";
+import { avatarHTML, cardHTML, emptyHTML, spinnerHTML, sectionHTML, scoreHTML, posterHTML, railHTML, userRowHTML, openModal, demoTag, drawInParts, goal, yearText } from "../ui.js";
 import { postHTML, followBtnHTML } from "./feed.js";
-import { listRowsHTML, filterRows, listControlsHTML, bindListControls } from "./lists.js";
+import { drawRows, filterRows, listControlsHTML, bindListControls } from "./lists.js";
 
 const PQ = { bucket: "all", genre: "", decade: "", sort: "rank", q: "", year: "" };
 
@@ -68,11 +68,12 @@ export async function renderProfile(view, username, tab = "rankings") {
   if (tab === "rankings") {
     if (!rows.length) { box.innerHTML = emptyHTML({ title: own ? "Nothing ranked yet" : "No rankings yet", action: own ? `<button class="btn primary" data-act="quick-add">${ICON.plus} Rank a film</button>` : "" }); return; }
     box.innerHTML = listControlsHTML(rows, PQ, "plc") + `<div class="rows" id="prow"></div>`;
-    const draw = () => { $("#prow").innerHTML = listRowsHTML(filterRows(rows, PQ), { owner: true }); };
-    bindListControls(box, PQ, draw);
+    const draw = () => drawRows($("#prow"), filterRows(rows, PQ), { owner: true });
+    bindListControls(box, PQ, () => { goal.y = 0; draw(); });
     draw();
   } else if (tab === "want") {
-    box.innerHTML = watch.length ? `<div class="grid mt-4">${watch.map((w) => cardHTML(film(w.film_id))).join("")}</div>` : emptyHTML({ title: "Watchlist is empty" });
+    box.innerHTML = watch.length ? `<div class="grid mt-4"></div>` : emptyHTML({ title: "Watchlist is empty" });
+    if (watch.length) drawInParts(box.firstElementChild, watch, (w) => cardHTML(film(w.film_id)));
   } else if (tab === "activity") {
     const items = await api.getFeed({ userIds: [p.id], limit: 30 });
     box.innerHTML = items.length ? `<div class="posts">${items.map(postHTML).join("")}</div>` : emptyHTML({ title: "No activity yet" });
@@ -92,7 +93,7 @@ function tasteHTML(rows, p, { followers, following, own }) {
   if (!rows.length) return emptyHTML({ title: "No taste profile yet", text: own ? "Rank a few films to see your taste." : "" });
   const avg = rows.reduce((t, r) => t + Number(r.score), 0) / rows.length;
   const st = streaks(rows);
-  const goal = goalProgress(rows, p.yearly_goal);
+  const year = goalProgress(rows, p.yearly_goal);
   const stats = tasteStats(rows);
   const maxG = Math.max(1, ...stats.map((e) => e.n));
   const dec = new Map();
@@ -104,13 +105,13 @@ function tasteHTML(rows, p, { followers, following, own }) {
   const bs = badges({ rows, followers, following });
   const earned = bs.filter((b) => b.earned).length;
   const top4 = [...rows].sort((a, b) => a.overall - b.overall).slice(0, 4).map((r) => film(r.film_id));
-  const ring = `<svg class="ring" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5"/><circle cx="18" cy="18" r="15.5" style="stroke-dasharray:${goal.pct * 0.974} 100"/></svg>`;
+  const ring = `<svg class="ring" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5"/><circle cx="18" cy="18" r="15.5" style="stroke-dasharray:${year.pct * 0.974} 100"/></svg>`;
   return `
     <div class="tiles">
       <div class="tile"><b>${avg.toFixed(1)}</b><span>Avg score</span></div>
       <div class="tile"><b>${rows.filter((r) => r.bucket === "loved").length}</b><span>Loved</span></div>
       <div class="tile"><b>${st.current}<small>wk</small></b><span>Streak · best ${st.longest}</span></div>
-      <div class="tile goal-tile"><span class="goal">${ring}<em>${goal.pct}%</em></span><div><b>${goal.done}/${goal.goal}</b><span>${goal.year} goal</span></div></div>
+      <div class="tile goal-tile"><span class="goal">${ring}<em>${year.pct}%</em></span><div><b>${year.done}/${year.goal}</b><span>${year.year} goal</span></div></div>
     </div>
     ${sectionHTML("Top 4", "", `<div class="top4">${top4.map((f) => cardHTML(f)).join("")}</div>`)}
     <div class="two">

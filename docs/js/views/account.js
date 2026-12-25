@@ -3,7 +3,7 @@ import { film, filmCount, filmsLoaded, searchFilms, allFilms, genreNames, freeAr
 import { api } from "../api/index.js";
 import { S, loadSession, clearSession, rankedCount, updateMe, rankedIds, myRows, takeReturn, guestThings, moveGuestThings } from "../state.js";
 import { forgetOutbox } from "../saves.js";
-import { cardHTML, userRowHTML, avatarHTML, confirmDialog, posterInner, problemHTML, thisDevice, yearText } from "../ui.js";
+import { cardHTML, userRowHTML, avatarHTML, confirmDialog, posterInner, problemHTML, thisDevice, largeSize, yearText } from "../ui.js";
 import { followBtnHTML } from "./feed.js";
 import { sample, byPopularity } from "../variety.js";
 
@@ -83,7 +83,8 @@ export function renderJoin(view) {
       await api.join({ username: name, displayName: shown });
       await enterApp();
     } catch (ex) {
-      err.textContent = ex.message;
+      // (The project can have email accounts switched off; then only Google works.)
+      err.textContent = ex.code === "auth/operation-not-allowed" ? "Email accounts are off right now. Use Continue with Google above instead." : ex.message;
       btn.disabled = false;
     }
   });
@@ -138,7 +139,7 @@ function welcomePairs() {
 }
 const wFilmHTML = (f, i) => `
   <button class="w-film" type="button" data-wpick="${i}" aria-pressed="false">
-    <span class="w-poster" data-poster="${f.id}">${posterInner(f, "l")}</span>
+    <span class="w-poster" data-poster="${f.id}">${posterInner(f, largeSize())}</span>
     <span class="w-name">${esc(f.title)} <small>${yearText(f)}</small></span>
   </button>`;
 function welcomeStageHTML() {
@@ -149,7 +150,7 @@ function welcomeStageHTML() {
   const [a, b] = pairs[wPair % pairs.length];
   return `
     <div class="w-stage">
-      <div class="w-far" aria-hidden="true">${wall.map((f) => `<div class="poster" data-poster="${f.id}">${posterInner(f, "s")}</div>`).join("")}</div>
+      <div class="w-far" aria-hidden="true">${matchMedia("(max-width: 860px)").matches ? "" : wall.map((f) => `<div class="poster" data-poster="${f.id}">${posterInner(f, "s")}</div>`).join("")}</div>
       <div class="w-pick" role="group" aria-labelledby="w-q">
         <p class="w-q" id="w-q">Which did you like more?</p>
         <div class="w-pair">${wFilmHTML(a, 0)}<span class="w-vs" aria-hidden="true">or</span>${wFilmHTML(b, 1)}</div>
@@ -296,7 +297,8 @@ export function renderWelcome(view) {
       }
       await enterApp();
     } catch (ex) {
-      err.textContent = ex.message;
+      // (The project can have email accounts switched off; then only Google works.)
+      err.textContent = ex.code === "auth/operation-not-allowed" ? "Email accounts are off right now. Use Continue with Google above instead." : ex.message;
       btn.disabled = false;
       btn.textContent = authTab === "signup" ? "Create account" : "Sign in";
     }

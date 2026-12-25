@@ -31,6 +31,12 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
       return r.abort();
     });
     await ctx.route('**/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `window.MOVI_CONFIG={${live ? 'firebase:{apiKey:"test",projectId:"test"},' : ''}adsense:{client:"${ads ? 'ca-pub-1234567890123456' : ''}",slots:{}}};` }));
+    if (ads) {
+      // The film files as tools/site_mode.py makes them with ads: free pictures only.
+      const art = load('art.json');
+      await ctx.route('**/data/pics/*.json*', (r) => { const n = Number(/pics\/(\d+)/.exec(r.request().url())[1]); const rows = load(`pics/${n}.json`); return r.fulfill({ json: rows.map((x, k) => art[n * 500 + k] || 0) }); });
+      await ctx.route('**/data/start.json*', (r) => { const start = load('start.json'); return r.fulfill({ json: { ...start, films: start.films.map((f) => [...f.slice(0, 6), art[f[0]] || 0]) } }); });
+    }
     if (block) await ctx.route(block, (r) => r.abort());
     if (world) await ctx.addInitScript((w) => { for (const k in w) if (localStorage.getItem(k) === null) localStorage.setItem(k, w[k]); }, world);
     const page = await ctx.newPage();
@@ -61,12 +67,12 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
 
   // ---- the first screen, before the film data is there
   {
-    // Opens an address with the start-up file held back. `then` runs while it is; after it, the file is let through.
+    // Opens an address with the film lists held back. `then` runs while it is; after it, the file is let through.
     const slow = async (hash, then, { world = null, width = 390 } = {}) => {
       const v = await visitor({ live: true, world, width });
       let open;
       const gate = new Promise((r) => { open = r; });
-      await v.ctx.route('**/data/index.json*', async (r) => { await gate; await r.continue(); });
+      await v.ctx.route(/data\/(index|start)\.json/, async (r) => { await gate; await r.continue(); });
       await v.page.addInitScript(() => { window.shift = 0; new PerformanceObserver((l) => l.getEntries().forEach((e) => { if (!e.hadRecentInput) window.shift += e.value; })).observe({ type: 'layout-shift', buffered: true }); });
       await v.page.goto(BASE + hash);
       await v.page.waitForFunction(() => document.body.dataset.route || document.querySelector('.reel'));
@@ -81,7 +87,7 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
         await page.waitForSelector('#auth-form');
         before = await place(page);
         ok(await page.isVisible('.w-ctas .btn') && !(await page.isVisible('.reel')), `${width}: the welcome page is there without the film data`);
-        ok(!page.asked.some((a) => /data\/(art|posters)/.test(a)), `${width}: and asks for no pictures yet`);
+        ok(!page.asked.some((a) => /data\/(art|pics)/.test(a)), `${width}: and asks for no pictures yet`);
         await page.fill('[name=display_name]', 'Typed Early');
       }, { width });
       await v.page.waitForSelector('.w-film[data-wpick]');
@@ -123,8 +129,10 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
     await v.ctx.close();
     v = await slow(`#/film/${CORE + 5}`, async (page) => { await page.waitForSelector('#sheet .loading'); });
     await v.page.waitForFunction((t) => document.querySelector('#sheet')?.textContent.includes(t), inTail(CORE + 5)[0]);
-    await v.page.waitForSelector('#view .card .hit', { state: 'attached' });
-    ok(!v.errors.length, 'a link to a film shows the film, with Discover behind it', v.errors.join('\n'));
+    await v.page.waitForSelector('#sheet .acts');
+    await v.page.click('#sheet .close');
+    await v.page.waitForSelector('#view .card .hit');
+    ok(!v.errors.length, 'a link to a film shows the film, and Discover once it is closed', v.errors.join('\n'));
     await v.ctx.close();
     v = await slow('#/film/12', async (page) => { await page.click('#sheet .close'); });
     await v.page.waitForSelector('#view .card .hit');
@@ -135,6 +143,41 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
       v = await slow(hash, async (page) => { ok(/Sign in to see this/.test(await page.textContent('#view')), `${hash} answers a visitor without waiting for films`); });
       await v.ctx.close();
     }
+    // the small file is enough for the first screen, and for any one film
+    v = await visitor({ live: true, block: '**/data/index.json*', width: 390 });
+    await v.page.goto(BASE + '#/discover');
+    await v.page.waitForSelector('#quick .card .poster img.in');
+    ok(await v.page.locator('.rail .card').count() > 60, 'Discover is there without the list of all films');
+    await v.page.goto(BASE + '#/search');
+    await v.page.fill('#q', 'godfather');
+    await v.page.waitForFunction(() => /The Godfather/.test(document.querySelector('#results .card')?.textContent));
+    ok(true, 'and so is a search for a well-known film');
+    await v.ctx.close();
+    for (const id of [CORE - 7, CORE + 5]) {
+      v = await visitor({ live: true, block: '**/data/index.json*', width: 390 });
+      await v.page.goto(BASE + `#/film/${id}`);
+      const title = id < CORE ? index.films[id][0] : inTail(id)[0];
+      await v.page.waitForFunction((t) => document.querySelector('#sheet h2')?.textContent === t && !document.querySelector('#sheet .plot.skel'), title);
+      const big = v.asked.filter((a) => /data\//.test(a));
+      ok(big.length <= 6 && !v.errors.length, `a link to a ${id < CORE ? 'little-known film of the core' : 'film outside the core'} needs a few small files only`, big.join() + v.errors.join());
+      await v.ctx.close();
+    }
+    // the pictures: only those about to be seen, and one size per film
+    v = await visitor({ live: true, width: 390 });
+    await v.page.goto(BASE + '#/discover');
+    await v.page.waitForSelector('#quick .card .poster img.in');
+    await v.page.waitForTimeout(800);
+    let pics = v.asked.filter((a) => /image\.tmdb|wikimedia/.test(a));
+    ok(pics.length > 1 && pics.length < 13, 'Discover asks for the pictures near the screen only', String(pics.length));
+    await v.page.click('#quick .card .hit');
+    await v.page.waitForSelector('#sheet .film .poster');
+    await v.page.waitForTimeout(400);
+    pics = v.asked.filter((a) => /image\.tmdb/.test(a)).map((a) => a.split('/').pop());
+    ok(new Set(pics).size === pics.length, 'an open film uses the poster that is there already', pics.join());
+    await v.page.evaluate(async () => { document.querySelector('#sheet .close').click(); for (let y = 0; y < document.body.scrollHeight; y += 400) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 40)); } });
+    await v.page.waitForTimeout(400);
+    ok(await v.page.evaluate(() => ![...document.querySelectorAll('.poster img')].some((i) => { const b = i.getBoundingClientRect(); return !i.classList.contains('in') && b.top < innerHeight && b.bottom > 0 && b.left < innerWidth && b.right > 0; })), 'and they are there when somebody scrolls to them');
+    await v.ctx.close();
     v = await visitor({ world: { 'movi.hadSession': '1' }, block: '**/js/app.js' });
     await v.page.goto(BASE);
     ok(!(await v.page.isVisible('.welcome')) && await v.page.isVisible('.reel'), 'someone who was signed in never sees the welcome page flash by');
@@ -144,6 +187,25 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
     await p.goto(BASE);
     ok(await p.isVisible('.boot h1') && await p.isVisible('.boot-note') && !(await p.isVisible('.w-ctas')) && await p.isVisible('.intro'), 'without JavaScript: the text, a note, and no dead buttons');
     await plain.close();
+  }
+
+  // ---- searching: exact titles bring no look-alikes, long results grow at the end, a whole core search never stands still
+  {
+    const v = await visitor({ live: true, width: 390 });
+    const { page } = v;
+    await page.goto(BASE + '#/search');
+    let r = await search(page, 'inception');
+    ok(r[0][1] === 'Inception' && r.every(([, t]) => /incep/i.test(t)), 'a title typed right brings no unrelated look-alikes', JSON.stringify(r.slice(0, 8)));
+    r = await search(page, 'avenjers');
+    ok(/Avengers/.test(r[0]?.[1]), 'one typed wrong is still found', JSON.stringify(r.slice(0, 5)));
+    await search(page, '');
+    await page.evaluate(() => { window.first = document.querySelector('#results .card'); });
+    for (let i = 0; i < 3; i++) await page.click('#results .more button');
+    ok(await page.evaluate(() => document.querySelectorAll('#results .card').length === 240 && window.first === document.querySelector('#results .card')), '"Show more" adds to the end and leaves the rest alone');
+    const twice = await page.evaluate(() => { const ids = [...document.querySelectorAll('#results .hit')].map((h) => h.dataset.film); return ids.length - new Set(ids).size; });
+    ok(!twice, 'without showing a film twice');
+    ok(!v.errors.length, 'searching: no errors', v.errors.join('\n'));
+    await v.ctx.close();
   }
 
   // ---- search beyond the core
@@ -299,7 +361,6 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
     const sheet = await page.textContent('#sheet');
     if (ads) {
       ok(![...v.hosts].some((h) => /tmdb/.test(h)), 'with ads: nothing is asked of TMDB anywhere in the app', [...v.hosts].join());
-      ok(!v.asked.some((a) => /data\/posters/.test(a)), 'with ads: no poster file either');
       ok(!/TMDB/.test(foot), 'with ads: Settings doesn\'t credit TMDB');
       ok(/Picture: .+Wikimedia Commons/.test(sheet), 'with ads: a free picture has its author and licence next to it', sheet.slice(0, 600));
       ok(!v.hosts.has('pagead2.googlesyndication.com'), 'with ads: no ad code inside the app or on the sign-in screen');
@@ -307,6 +368,7 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
       ok(v.hosts.has('image.tmdb.org') && /TMDB/.test(foot), 'without ads: TMDB posters with their credit');
     }
     ok(!v.asked.some((a) => /wikimedia\.org\/wikipedia\/(?!commons\/)|thumb\.wikimedia/.test(a)), `${ads ? 'with' : 'without'} ads: no picture that Wikipedia itself hosts`);
+    await page.waitForFunction(() => !document.querySelector('.poster > .wait'), null, { timeout: 5000 }).catch(() => {});
     const boxes = await page.evaluate(() => [...document.querySelectorAll('.poster')].map((p) => [p.querySelector('.tp, img, .wait') !== null, p.querySelector('.wait') !== null]));
     ok(boxes.length > 5 && boxes.every(([filled, waiting]) => filled && !waiting), `${ads ? 'with' : 'without'} ads: every poster frame is filled`);
     ok(!v.errors.length, `${ads ? 'with' : 'without'} ads: no errors`, v.errors.join('\n'));
