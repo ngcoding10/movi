@@ -5,7 +5,7 @@ import { BUCKETS } from "../model.js";
 import { api } from "../api/index.js";
 import { S, myRows, rankedCount, scoreOf } from "../state.js";
 import { renderToRank } from "./torank.js";
-import { posterHTML, cardHTML, scoreHTML, emptyHTML, avatarHTML, nameHTML, spinnerHTML, yearText, titleYear } from "../ui.js";
+import { posterHTML, cardHTML, scoreHTML, emptyHTML, avatarHTML, nameHTML, spinnerHTML, problemHTML, thisDevice, yearText, titleYear } from "../ui.js";
 
 const LQ = { bucket: "all", genre: "", decade: "", sort: "rank", q: "", year: "" };
 
@@ -78,9 +78,11 @@ export function bindListControls(root, Q, redraw) {
 }
 
 export async function renderLists(view, tab = "been") {
-  const tabs = { been: `Ranked · ${rankedCount()}`, torank: `To rank · ${S.backlog.length}`, want: `Watchlist · ${S.watch.length}`, recs: "Recs" };
-  view.innerHTML = `<div class="list-head"><div><h1>My lists</h1></div>
+  const tabs = { been: `Ranked · ${rankedCount()}`, torank: `To rank · ${S.backlog.length}`, want: `Watchlist · ${S.watch.length}`, ...(S.me && { recs: "Recs" }) };
+  if (!tabs[tab]) tab = "been";
+  view.innerHTML = `<div class="list-head"><div><h1>${S.me ? "My lists" : "My films"}</h1></div>
       <div class="settings"><button class="btn sm" data-act="share-list">${ICON.share} Share top 10</button><button class="btn sm primary desktop-only" data-act="quick-add">${ICON.plus} Rank a film</button></div></div>
+    ${S.me ? "" : `<div class="banner guest-note">${ICON.lock}<span>Kept on this ${thisDevice()} only. <a href="#/welcome">Create a free account</a> to have your lists everywhere; they move along.</span></div>`}
     <div class="seg big" role="tablist">${Object.entries(tabs).map(([k, v]) => `<a role="tab" class="${tab === k ? "on" : ""}" href="#/lists/${k}">${v}</a>`).join("")}</div>
     <div id="list-body"></div>`;
   const body = $("#list-body");
@@ -112,7 +114,7 @@ function renderWant(body) {
 async function renderRecs(body) {
   body.innerHTML = spinnerHTML();
   let recs = [];
-  try { recs = await api.getRecsForMe(); } catch (e) { body.innerHTML = emptyHTML({ title: "Couldn't load recs", text: esc(e.message) }); return; }
+  try { recs = await api.getRecsForMe(); } catch (e) { body.innerHTML = problemHTML(e); return; }
   if (!recs.length) {
     body.innerHTML = emptyHTML({ title: "No recs yet", text: "Films your friends send you show up here." });
     return;
@@ -136,7 +138,7 @@ async function renderRecs(body) {
 export async function shareList() {
   const rows = myRows().slice(0, 10);
   if (!rows.length) return toast("Rank some films first");
-  const url = `${location.origin}${location.pathname}#/u/${encodeURIComponent(S.me.username)}`;
+  const url = `${location.origin}${location.pathname}${S.me ? `#/u/${encodeURIComponent(S.me.username)}` : ""}`;
   const text = `My Movi top ${rows.length}:\n` + rows.map((r, i) => `${i + 1}. ${titleYear(film(r.film_id))} · ${r.score.toFixed(1)}`).join("\n") + `\n${url}`;
   try {
     if (navigator.share) return await navigator.share({ text });

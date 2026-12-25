@@ -3,7 +3,7 @@ import { film } from "../films.js";
 import { BUCKETS, streaks, goalProgress } from "../model.js";
 import { api } from "../api/index.js";
 import { S, followingIds, myRows, scoreOf, isWatch } from "../state.js";
-import { posterHTML, avatarHTML, nameHTML, scoreHTML, emptyHTML, userRowHTML, demoTag, withTransition, yearText } from "../ui.js";
+import { posterHTML, avatarHTML, nameHTML, scoreHTML, emptyHTML, problemHTML, userRowHTML, demoTag, withTransition, yearText } from "../ui.js";
 
 let feedTab = "following";
 let cursor = null;
@@ -50,7 +50,9 @@ async function loadPosts(reset) {
     items = await api.getFeed({ userIds: ids, before: reset ? null : cursor, limit: 15 });
   } catch (e) {
     loading = false;
-    if (box) box.innerHTML = emptyHTML({ title: "Couldn't load the feed", text: esc(e.message) });
+    if (!box) return;
+    if (reset) box.innerHTML = problemHTML(e, e.code === "unavailable" ? { title: "The feed can't be loaded right now" } : {});
+    else toast("Couldn't load more. Try again.");
     return;
   }
   loading = false;
@@ -79,8 +81,8 @@ export function postHTML(a) {
     ? `ranked <a class="ftitle" data-film="${f.id}" href="#/film/${f.id}">${esc(f.title)}</a>`
     : `wants to watch <a class="ftitle" data-film="${f.id}" href="#/film/${f.id}">${esc(f.title)}</a>`;
   const meta = a.kind === "ranked" && a.bucket ? `<small>${BUCKETS[a.bucket].short}${f.year ? ` · ${f.year}` : ""}</small>` : `<small>${yearText(f)}</small>`;
-  const myS = S.me ? scoreOf(f.id) : null;
-  const saveBtn = S.me && !mine && !myS
+  const myS = scoreOf(f.id);
+  const saveBtn = !mine && !myS
     ? `<button class="pbtn ${isWatch(f.id) ? "on" : ""}" data-act="${isWatch(f.id) ? "unwatch" : "watch"}" data-id="${f.id}" aria-label="Watchlist">${ICON.bookmark}<span>${isWatch(f.id) ? "Saved" : "Save"}</span></button>`
     : myS && !mine ? `<span class="pmine">You: ${scoreHTML(myS.score)}</span>` : "";
   return `<article class="post ${a.note ? "" : "compact"}" data-post="${esc(a.id)}">
@@ -129,7 +131,8 @@ export async function toggleComments(btn) {
 async function drawComments(post) {
   const id = post.dataset.post;
   const box = post.querySelector(".cmts");
-  const list = await api.getComments(id);
+  let list;
+  try { list = await api.getComments(id); } catch (e) { box.innerHTML = `<p class="muted">Comments can't be loaded right now.</p>`; return; }
   const owner = post.querySelector(".delete-post, [data-act=delete-post]") !== null;
   box.innerHTML = list.map((c) => `<div class="cmt">${avatarHTML(c.profile, 28)}<div><b>${c.profile ? nameHTML(c.profile) : "Someone"}</b> ${esc(c.body)}<small>${timeAgo(c.created_at)}${c.user_id === S.me?.id || owner ? ` · <button class="linkish" data-act="del-comment" data-id="${esc(c.id)}">Delete</button>` : ""}</small></div></div>`).join("")
     + (S.me ? `<form class="cmt-form"><input name="body" maxlength="500" aria-label="Add a comment" placeholder="Add a comment" autocomplete="off" required><button class="btn sm primary">Post</button></form>` : `<p class="muted">Sign in to comment.</p>`);
@@ -164,7 +167,8 @@ async function loadSuggestions() {
   const box = $("#suggest");
   if (!box) return;
   const exclude = new Set([S.me.id, ...S.following]);
-  const ps = (await api.listProfiles({ limit: 40 })).filter((p) => !exclude.has(p.id)).slice(0, 5);
+  let ps;
+  try { ps = (await api.listProfiles({ limit: 40 })).filter((p) => !exclude.has(p.id)).slice(0, 5); } catch { box.hidden = true; return; }
   box.innerHTML = `<h2>People to follow</h2>${ps.length ? ps.map((p) => userRowHTML(p, followBtnHTML(p), `${p.ranked_count} ranked`)).join("") : `<p class="muted">You're following everyone.</p>`}
     <a class="link" href="#/people">See all</a>`;
 }

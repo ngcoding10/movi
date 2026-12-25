@@ -2,8 +2,8 @@ import { $, esc, ICON, debounce } from "../util.js";
 import { film, ensureFilms, filmCount, coreCount, filmsLoaded, genres, searchFilms, topByGenre } from "../films.js";
 import { searchAll } from "../tail.js";
 import { api } from "../api/index.js";
-import { S, rankedIds, rankedCount, avgScore, loadFriendRows, followingIds, myRows } from "../state.js";
-import { cardHTML, railHTML, sectionHTML, emptyHTML, userRowHTML, spinnerHTML, withTransition } from "../ui.js";
+import { S, rankedIds, rankedCount, avgScore, loadFriendRows, myRows, guestHas } from "../state.js";
+import { cardHTML, railHTML, sectionHTML, emptyHTML, problemHTML, userRowHTML, spinnerHTML, withTransition, thisDevice } from "../ui.js";
 import { recommendFor, similarFilms } from "../film-sheet.js";
 import { beginPage, sample, byPopularity } from "../variety.js";
 import { genreAffinity } from "../model.js";
@@ -20,7 +20,7 @@ const RAILS_PER_VISIT = 6;
 
 // A different set of genre rows each visit, leaning toward genres the user scores highly.
 function pickGenreRails() {
-  const aff = S.me ? genreAffinity(myRows(), genres().length) : [];
+  const aff = rankedCount() ? genreAffinity(myRows(), genres().length) : [];
   const weighted = GENRE_RAILS.map((r) => [Math.exp(Math.max(-2, Math.min(3, (aff[genres().indexOf(r[0])] || 0) / 2))) * (0.5 + Math.random()), r]);
   return weighted.sort((a, b) => b[0] - a[0]).slice(0, RAILS_PER_VISIT).map((x) => x[1]);
 }
@@ -39,9 +39,13 @@ export function renderDiscoverFrame(view) {
 
 export async function renderDiscover(view) {
   const me = S.me;
-  const n = me ? rankedCount() : 0;
-  const hero = !me
+  const n = rankedCount();
+  const own = !!me || guestHas() > 0;
+  const hero = !own
     ? guestHero()
+    : !me
+      ? `<div class="hero compact"><div><h1>Discover</h1><p>${[n && `${n} ranked`, S.watch.length && `${S.watch.length} saved`, S.backlog.length && `${S.backlog.length} to rank`].filter(Boolean).join(" · ")} on this ${thisDevice()}</p></div>
+          <div class="row"><a class="btn" href="#/lists">${ICON.bookmark} My films</a><a class="btn primary" href="#/welcome">Create account</a></div></div>`
     : n === 0
       ? `<div class="hero"><h1>Let's build your list, <em>${esc(me.display_name || me.username)}</em>.</h1>
           <p>Start with films you know well. Each takes a few seconds.</p>
@@ -50,19 +54,19 @@ export async function renderDiscover(view) {
           <div class="row"><button class="btn primary desktop-only" data-act="quick-add">${ICON.plus} Rank a film</button>${S.backlog.length ? `<a class="btn" href="#/lists/torank">${ICON.list} ${S.backlog.length} to rank</a>` : `<a class="btn" href="#/lists/torank">${ICON.list} Paste a list</a>`}<a class="btn" href="#/together">${ICON.users} Watch together</a></div></div>`;
 
   beginPage();
-  if (me) pickQuick();
-  const favorites = me ? S.lists.loved.slice(0, 6) : [];
+  pickQuick();
+  const favorites = S.lists.loved.slice(0, 6);
   const topLoved = favorites.length ? film(favorites[Math.floor(Math.random() * favorites.length)]) : null;
-  const exclude = me ? notNewIds() : null;
+  const exclude = notNewIds();
   view.innerHTML = `${hero}
     ${SEARCH_LINK}
-    ${me ? `<section class="section quick" id="quick"></section>` : ""}
-    ${me && n >= 3 ? sectionHTML("Recommended for you", "Based on your top genres", railHTML(recommendFor(18))) : ""}
+    <section class="section quick" id="quick"></section>
+    ${n >= 3 ? sectionHTML("Recommended for you", "Based on your top genres", railHTML(recommendFor(18))) : ""}
     <div id="friends-trending"></div>
     <div id="top-movi"></div>
     ${topLoved ? sectionHTML(`Because you loved ${esc(topLoved.title)}`, "", railHTML(similarFilms(topLoved, 16, { vary: true }))) : ""}
     ${pickGenreRails().map(([g, t]) => sectionHTML(t, "", railHTML(sample(byPopularity(topByGenre(g, 160, exclude), 1.3), 20)), `<a class="link" href="#/search?genre=${encodeURIComponent(g)}">See all</a>`)).join("")}`;
-  if (me) drawQuick();
+  drawQuick();
   loadTrending();
 }
 
@@ -106,7 +110,7 @@ async function loadTrending() {
     api.topFilms(2, 100).catch(() => []),
     S.me ? loadFriendRows().catch(() => []) : [],
   ]);
-  const hide = S.me ? notNewIds() : new Set();
+  const hide = notNewIds();
   const topNew = top.filter((t) => !hide.has(t.film_id) && film(t.film_id) && !film(t.film_id).missing);
   const tbox = $("#top-movi");
   if (tbox && topNew.length) {
@@ -192,8 +196,16 @@ export async function drawResults() {
   if (SQ.tab === "people") {
     const seq = ++peopleSeq;
     el.innerHTML = spinnerHTML();
-    const list = SQ.q.trim() ? await api.searchUsers(SQ.q.trim().toLowerCase(), 30) : await api.listProfiles({ limit: 30 });
+    let list;
+    try { list = SQ.q.trim() ? await api.searchUsers(SQ.q.trim().toLowerCase(), 30) : await api.listProfiles({ limit: 30 }); } catch (e) {
+      if (seq === peopleSeq) el.innerHTML = problemHTML(e);
+      return;
+    }
     if (seq !== peopleSeq) return;
+    if (!S.me && api.membersOnly) {
+      el.innerHTML = emptyHTML({ title: "Sign in to find people", text: "Members are visible to signed-in members.", action: `<a class="btn primary" href="#/welcome">Sign in</a>` });
+      return;
+    }
     el.innerHTML = list.length
       ? `<div class="count">${SQ.q.trim() ? `${list.length} match${list.length === 1 ? "" : "es"}` : "Most active members"}</div><div class="ulist">${list.map((p) => userRowHTML(p, followBtnHTML(p), `${p.ranked_count} ranked`)).join("")}</div>`
       : emptyHTML({ title: "No one found", text: "Try a different name or username." });

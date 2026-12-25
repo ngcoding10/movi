@@ -5,6 +5,8 @@
 // started at page load for someone who has been signed in on this site before. Everyone else gets a
 // stand-in that answers like signed-out Firebase does (every read is empty) and starts the real
 // backend on their first tap or key press, or as soon as they use anything that needs it.
+// Someone who is signed in gets a stand-in too when this browser has a copy of their lists: the page
+// opens with those, and every call waits for the real backend, which starts at the same time.
 //
 // Contract shared by api/demo.js and api/firebase.js (all methods async unless noted):
 //   auth:     uid, mode, membersOnly, signUp, signIn, signInWithGoogle (NOT async: call it straight from the click),
@@ -12,17 +14,21 @@
 //             usernameAvailable (true / false / null = can't tell right now), deleteAccount,
 //             joinInfo + join (live only: someone signed in who is not a Movi member yet; see views/account.js)
 //   profiles: getProfile, getProfileByUsername, updateProfile, searchUsers (start of a name, then near matches), listProfiles, placeOf
-//   rankings: getRankings, rankingsOfUsers, rankingsForFilm, saveLists, updateEntry
-//   watch:    getWatchlist, addWatch, removeWatch
+//   mine:     getMine (everything of the signed-in person at once), send (saves steps, see ops.js; every ranking,
+//             note, watchlist and To rank change and every post goes through it)
+//   rankings: getRankings, rankingsOfUsers, rankingsForFilm
+//   watch:    getWatchlist
 //   social:   follow (always immediate), unfollow, removeFollower, getFollows
-//   feed:     postActivity, deleteActivity, getFeed, like, unlike, getComments, addComment, deleteComment
+//   feed:     deleteActivity, getFeed, like, unlike, getComments, addComment, deleteComment
 //   inbox:    getNotifications, unreadCount, markNotificationsRead, sendRec, getRecsForMe, deleteRec
 //   stats:    filmStats, topFilms
-//   to rank:  getBacklog, addBacklog, removeBacklog, matchTitles (AI; null when unavailable), matchError
+//   to rank:  matchTitles (AI; null when unavailable), matchError
+// Errors have words that are fine to show; `code` "unavailable" means it is worth trying again later.
 // Rows use snake_case (user_id, film_id, display_name, created_at as ISO text, ...). Ids of posts,
 // comments, recommendations and notifications are opaque: pass them back exactly as given.
 import { wantsEmulator } from "../core.js";
 import { ensureFilms } from "../films.js";
+import { readCopy } from "../saves.js";
 
 export let api = null;
 
@@ -33,34 +39,39 @@ export function markSession(on) {
 }
 
 /**
- * True when someone may be signed in on this site: our own flag, or (for sessions from before the
- * flag existed, or from the owner's other apps on the same site) a saved Firebase sign-in.
+ * Who may be signed in on this site: {maybe, uid}. From our own flag, or (for sessions from before the flag
+ * existed, or from the owner's other apps on the same site) a saved Firebase sign-in, which also tells the uid.
  * The Firebase database is only opened when the browser lists it, so nothing is ever created.
  */
-async function mayHaveSession() {
-  try { if (localStorage.getItem(SESSION_KEY)) return true; } catch {}
+async function savedSession() {
+  let maybe = false;
+  try { maybe = !!localStorage.getItem(SESSION_KEY); } catch {}
   try {
-    if (!indexedDB.databases) return false;
+    if (!indexedDB.databases) return { maybe, uid: null };
     const dbs = await indexedDB.databases();
-    if (!dbs.some((d) => d.name === "firebaseLocalStorageDb")) return false;
+    if (!dbs.some((d) => d.name === "firebaseLocalStorageDb")) return { maybe, uid: null };
     return await new Promise((resolve) => {
       const req = indexedDB.open("firebaseLocalStorageDb");
-      req.onerror = () => resolve(true);
+      req.onerror = () => resolve({ maybe: true, uid: null });
       req.onsuccess = () => {
         const db = req.result;
         try {
-          const keys = db.transaction("firebaseLocalStorage", "readonly").objectStore("firebaseLocalStorage").getAllKeys();
-          keys.onsuccess = () => { db.close(); resolve(keys.result.some((k) => String(k).startsWith("firebase:authUser:"))); };
-          keys.onerror = () => { db.close(); resolve(true); };
-        } catch { db.close(); resolve(true); }
+          const rows = db.transaction("firebaseLocalStorage", "readonly").objectStore("firebaseLocalStorage").getAll();
+          rows.onsuccess = () => {
+            db.close();
+            const row = rows.result.find((r) => String(r?.fbase_key).startsWith("firebase:authUser:"));
+            resolve({ maybe: maybe || !!row, uid: row?.value?.uid || null });
+          };
+          rows.onerror = () => { db.close(); resolve({ maybe: true, uid: null }); };
+        } catch { db.close(); resolve({ maybe: true, uid: null }); }
       };
     });
-  } catch { return false; }
+  } catch { return { maybe, uid: null }; }
 }
 
 // Calls whose rows name films. Their answer waits until those films are here (most are from the start; the rest
 // come in small files, see films.js), so every screen can draw what it gets.
-const NAMES_FILMS = ["getRankings", "getWatchlist", "getFeed", "getNotifications", "getRecsForMe", "getBacklog", "topFilms"];
+const NAMES_FILMS = ["getRankings", "getWatchlist", "getFeed", "getNotifications", "getRecsForMe", "topFilms"];
 function withFilms(real) {
   for (const name of NAMES_FILMS) {
     const ask = real[name];
@@ -93,13 +104,28 @@ export async function initApi({ filmsReady = Promise.resolve() } = {}) {
     if (prev && prev !== real) real.onChange = prev.onChange;
     api = real;
     markSession(!!real.uid);
-    // Signed in after all (for example through another of the owner's apps): let the app catch up.
-    if (prev && prev !== real && real.uid) document.dispatchEvent(new CustomEvent("movi:backend"));
+    // Signed in after all (for example through another of the owner's apps), or no longer the person whose copy is on
+    // the screen: let the app catch up.
+    if (prev && prev !== real && (real.uid !== prev.uid || prev.down)) document.dispatchEvent(new CustomEvent("movi:backend"));
     return real;
   })().catch((e) => { live = null; throw e; }));
 
-  if (emulator || (await mayHaveSession())) return loadLive();
-  api = createGuestApi(loadLive);
+  const who = await savedSession();
+  if (who.uid && readCopy()?.uid === who.uid) {
+    api = createStandIn(loadLive, who.uid);
+    loadLive().catch(() => {});       // (whatever needs it asks again)
+    return api;
+  }
+  if (emulator || who.maybe) {
+    try { return await inTime(loadLive(), 20000); } catch (e) {
+      // Films can still be searched and browsed; app.js says that the account can't be reached.
+      console.warn("Movi: the account service didn't load:", e.message);
+      api = createStandIn(loadLive);
+      api.down = true;
+      return api;
+    }
+  }
+  api = createStandIn(loadLive);
   const wake = () => {
     for (const t of WAKE_EVENTS) removeEventListener(t, wake, true);
     loadLive().catch(() => {});
@@ -119,8 +145,17 @@ const EMPTY = {
   filmStats: () => new Map(), topFilms: () => [], matchTitles: () => null, userMeta: () => null, joinInfo: () => null,
 };
 
-/** Stands in for the Firebase backend until it is needed; then every call goes to the real one. */
-function createGuestApi(loadLive) {
+const inTime = (promise, ms) => new Promise((yes, no) => {
+  const t = setTimeout(() => no(unreachable()), ms);
+  promise.then(yes, (e) => no(Object.assign(unreachable(), { cause: e }))).finally(() => clearTimeout(t));
+});
+const unreachable = () => Object.assign(new Error(navigator.onLine === false ? "You're offline" : "Movi's server can't be reached right now"), { code: "unavailable" });
+
+/**
+ * Stands in for the Firebase backend until it is here; then every call goes to the real one. Without a `uid` it is
+ * nobody's, and reads are answered with nothing; with one, everything waits for the real backend.
+ */
+function createStandIn(loadLive, uid = null) {
   const guest = {
     mode: "firebase",
     membersOnly: true,
@@ -128,7 +163,10 @@ function createGuestApi(loadLive) {
     canChangePassword: false,
     matchError: null,
     onChange: null,
-    uid: null,
+    down: false,
+    uid,
+    /** Tries again to start the real backend. */
+    retry: () => inTime(loadLive(), 20000),
     // Still answers the click straight away. If Firebase had to be fetched first, the browser may
     // no longer count it as part of the click and block the window; then a second tap works.
     signInWithGoogle() {
@@ -142,8 +180,8 @@ function createGuestApi(loadLive) {
     get(t, k) {
       if (k in t) return t[k];
       if (typeof k !== "string" || k === "then") return undefined;
-      if (k in EMPTY) return async () => EMPTY[k]();
-      return async (...a) => (await loadLive())[k](...a);
+      if (k in EMPTY && !uid) return async () => EMPTY[k]();
+      return async (...a) => (await inTime(loadLive(), 20000))[k](...a);
     },
     set(t, k, v) { t[k] = v; return true; },
   });

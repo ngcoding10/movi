@@ -924,3 +924,12 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--accent-lt); outlin
 .details input[type=date]::-webkit-calendar-picker-indicator { opacity: .65; cursor: pointer; padding: var(--space-1); border-radius: var(--radius-xs); }
 .details input[type=date]::-webkit-calendar-picker-indicator:hover { opacity: 1; background: var(--card-3); }
 .details input[type=text] { min-height: 44px; }
+
+/* ---------- Saves that are still on their way, and things kept without an account ---------- */
+.sync { display: flex; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-2) max(var(--space-4), env(safe-area-inset-left)); background: var(--card-2); color: var(--text); font-size: var(--fs-sm); line-height: 1.4; }
+.sync[hidden] { display: none; }
+.sync .btn { flex: none; min-height: 40px; }
+.kept { margin: 0 0 var(--space-4); font-size: var(--fs-sm); color: var(--muted); }
+.kept a, .guest-note a, .statline a { color: var(--accent-lt); font-weight: 600; }
+.guest-note { font-weight: 400; font-size: var(--fs-sm); line-height: 1.5; }
+.guest-note svg { flex: none; }

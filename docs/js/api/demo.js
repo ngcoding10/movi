@@ -1,7 +1,8 @@
 // Demo backend: same contract as api/firebase.js, stored in this browser's localStorage.
 // It seeds a small fictional community so the social side of Movi can be tried without a server.
 import { allFilms, genres } from "../films.js";
-import { scoreFor, ORDER } from "../model.js";
+import { scoreFor, ORDER, listsFromRows } from "../model.js";
+import { applyListOps } from "../ops.js";
 import { rng } from "../util.js";
 import { rankPeople } from "../people-match.js";
 
@@ -139,6 +140,8 @@ export async function createDemoApi() {
   w.notifications = w.notifications.filter((n) => !["follow_request", "follow_accepted"].includes(n.kind));
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(w)); } catch {} };
   save();
+  // Another tab changed something: go on from there, or this tab would write its older version over it.
+  addEventListener("storage", (e) => { if (e.key === KEY && e.newValue) try { w = JSON.parse(e.newValue); } catch {} });
   let uid = null;
   try { uid = localStorage.getItem(SESSION); } catch {}
   if (uid && !w.users[uid]) uid = null;
@@ -164,6 +167,66 @@ export async function createDemoApi() {
     comments: w.comments.filter((c) => c.activity_id === a.id).length,
     liked: w.likes.some((l) => l.activity_id === a.id && l.user_id === uid),
   });
+
+  const rerank = (op) => {
+    const old = new Map((w.rankings[uid] || []).map((r) => [r.film_id, r]));
+    const lists = applyListOps(listsFromRows([...old.values()]), [op]);
+    const now = iso(op.at ?? Date.now());
+    w.rankings[uid] = ORDER.flatMap((b) => lists[b].map((fid, pos) => {
+      const prev = old.get(fid);
+      return {
+        note: "", watched_on: null, watched_where: "", watched_with: "", rewatch: false, created_at: now, updated_at: now,
+        ...prev, user_id: uid, film_id: fid, bucket: b, pos, score: scoreFor(b, pos, lists[b].length),
+        ...(prev && prev.bucket !== b && { updated_at: now }),
+      };
+    }));
+    w.users[uid].profile.ranked_count = w.rankings[uid].length;
+  };
+  // One entry for each kind of step in ops.js.
+  const SAVE = {
+    rank: rerank,
+    unrank: rerank,
+    entry(op) {
+      const r = (w.rankings[uid] || []).find((x) => x.film_id === op.film);
+      if (!r) return;
+      if (op.clear) Object.assign(r, { note: "", watched_on: null, watched_where: "", watched_with: "", rewatch: false });
+      for (const k of ["note", "watched_on", "watched_where", "watched_with", "rewatch"]) if (op.patch && k in op.patch) r[k] = op.patch[k];
+    },
+    watch(op) {
+      const list = (w.watch[uid] ||= []);
+      if (!list.some((x) => x.film_id === op.film)) list.push({ film_id: op.film, from_user: op.from ?? null, created_at: iso(op.at) });
+    },
+    unwatch(op) { w.watch[uid] = (w.watch[uid] || []).filter((x) => x.film_id !== op.film); },
+    backlog(op) {
+      const list = ((w.backlog ||= {})[uid] ||= []);
+      const have = new Set(list.map((r) => r.film_id));
+      op.films.forEach((film_id, i) => { if (!have.has(film_id)) list.push({ film_id, created_at: iso(op.at - i) }); });
+      list.sort((a, b) => b.created_at.localeCompare(a.created_at));
+    },
+    unbacklog(op) { w.backlog = { ...w.backlog, [uid]: (w.backlog?.[uid] || []).filter((r) => r.film_id !== op.film) }; },
+    post(op) {
+      if (w.activities.some((a) => a.op === op.id)) return;
+      const act = { id: w.seq++, op: op.id, user_id: uid, kind: op.kind, film_id: op.film, bucket: op.bucket ?? null, score: op.score ?? null, note: op.note || "", created_at: iso(Date.now()) };
+      w.activities.push(act);
+      if (!isDemo(uid) && act.kind === "ranked") reactTo(act);
+    },
+  };
+  // The sample community notices what is ranked.
+  function reactTo(act) {
+    const fans = w.follows.filter((f) => f.followee === uid && isDemo(f.follower)).map((f) => f.follower);
+    const pool = fans.length ? fans : demoIds().slice(0, 3);
+    const who = pool.sort(() => Math.random() - 0.5).slice(0, Math.min(2, pool.length));
+    who.forEach((u, k) => later(4000 + k * 3000, () => {
+      if (!w.activities.some((x) => x.id === act.id) || w.likes.some((l) => l.activity_id === act.id && l.user_id === u)) return;
+      w.likes.push({ activity_id: act.id, user_id: u, created_at: iso(Date.now()) });
+      notify(uid, u, "like", { activity_id: act.id, film_id: act.film_id });
+      if (k === 0 && Math.random() < 0.5) {
+        const body = COMMENTS[Math.floor(Math.random() * COMMENTS.length)];
+        w.comments.push({ id: w.seq++, activity_id: act.id, user_id: u, body, created_at: iso(Date.now()) });
+        notify(uid, u, "comment", { activity_id: act.id, film_id: act.film_id, body });
+      }
+    }));
+  }
 
   const api = {
     mode: "demo",
@@ -270,49 +333,24 @@ export async function createDemoApi() {
       }
       return out;
     },
-    async saveLists(lists) {
+    /** Everything that belongs to the signed-in person; see api/firebase.js. */
+    async getMine() {
       requireUser();
-      const all = [...lists.loved, ...lists.fine, ...lists.disliked];
-      if (new Set(all).size !== all.length) throw new Error("A film can only appear once");
-      const old = new Map((w.rankings[uid] || []).map((r) => [r.film_id, r]));
-      const now = iso(Date.now());
-      const rows = [];
-      for (const b of ORDER) {
-        lists[b].forEach((fid, pos) => {
-          const prev = old.get(fid);
-          rows.push({
-            note: "", watched_on: null, watched_where: "", watched_with: "", rewatch: false, created_at: now, updated_at: now,
-            ...prev, user_id: uid, film_id: fid, bucket: b, pos, score: scoreFor(b, pos, lists[b].length),
-            ...(prev && prev.bucket !== b && { updated_at: now }),
-          });
-        });
-      }
-      w.rankings[uid] = rows;
-      w.users[uid].profile.ranked_count = rows.length;
-      save();
+      return { me: clone(prof(uid)), rows: await api.getRankings(uid), watch: await api.getWatchlist(uid), backlog: clone(((w.backlog ||= {})[uid] || []).slice()), follows: await api.getFollows(uid), stale: false };
     },
-    async updateEntry(filmId, patch) {
+    /** Saves these steps (ops.js); see api/firebase.js. */
+    async send(ops, account) {
       requireUser();
-      const r = (w.rankings[uid] || []).find((x) => x.film_id === filmId);
-      if (!r) return;
-      for (const k of ["note", "watched_on", "watched_where", "watched_with", "rewatch"]) if (k in patch) r[k] = patch[k];
+      if (account !== uid) throw new Error("Someone else is signed in now");
+      const done = [];
+      for (const op of ops) { SAVE[op.t]?.(op); done.push(op.k); }
       save();
+      return { done, error: null, offline: false, rows: await api.getRankings(uid) };
     },
 
     async getWatchlist(userId) {
       if (!canView(userId)) return [];
       return clone([...(w.watch[userId] || [])].sort((a, b) => b.created_at.localeCompare(a.created_at)));
-    },
-    async addWatch(filmId, fromUser = null) {
-      requireUser();
-      const list = (w.watch[uid] ||= []);
-      if (!list.some((x) => x.film_id === filmId)) list.push({ film_id: filmId, from_user: fromUser, created_at: iso(Date.now()) });
-      save();
-    },
-    async removeWatch(filmId) {
-      requireUser();
-      w.watch[uid] = (w.watch[uid] || []).filter((x) => x.film_id !== filmId);
-      save();
     },
 
     async follow(id) {
@@ -346,28 +384,6 @@ export async function createDemoApi() {
       };
     },
 
-    async postActivity(a) {
-      requireUser();
-      const act = { id: w.seq++, user_id: uid, kind: a.kind, film_id: a.film_id, bucket: a.bucket ?? null, score: a.score ?? null, note: a.note || "", created_at: iso(Date.now()) };
-      w.activities.push(act);
-      save();
-      if (!isDemo(uid) && act.kind === "ranked") {
-        const fans = w.follows.filter((f) => f.followee === uid && isDemo(f.follower)).map((f) => f.follower);
-        const pool = fans.length ? fans : demoIds().slice(0, 3);
-        const who = pool.sort(() => Math.random() - 0.5).slice(0, Math.min(2, pool.length));
-        who.forEach((u, k) => later(4000 + k * 3000, () => {
-          if (!w.activities.some((x) => x.id === act.id) || w.likes.some((l) => l.activity_id === act.id && l.user_id === u)) return;
-          w.likes.push({ activity_id: act.id, user_id: u, created_at: iso(Date.now()) });
-          notify(uid, u, "like", { activity_id: act.id, film_id: act.film_id });
-          if (k === 0 && Math.random() < 0.5) {
-            const body = COMMENTS[Math.floor(Math.random() * COMMENTS.length)];
-            w.comments.push({ id: w.seq++, activity_id: act.id, user_id: u, body, created_at: iso(Date.now()) });
-            notify(uid, u, "comment", { activity_id: act.id, film_id: act.film_id, body });
-          }
-        }));
-      }
-      return clone(act);
-    },
     async getFeed({ userIds = null, before = null, limit = 20 } = {}) {
       return w.activities
         .filter((a) => (userIds ? userIds.includes(a.user_id) : true) && canView(a.user_id) && (!before || a.created_at < before))
@@ -450,20 +466,6 @@ export async function createDemoApi() {
       return [...all.values()].filter((e) => e.n >= minCount).sort((a, b) => b.avg_score - a.avg_score || b.n - a.n).slice(0, limit);
     },
 
-    async getBacklog() { return clone(((w.backlog ||= {})[uid] || []).slice()); },
-    async addBacklog(ids) {
-      requireUser();
-      const list = ((w.backlog ||= {})[uid] ||= []);
-      const have = new Set(list.map((r) => r.film_id));
-      const now = Date.now();
-      ids.forEach((film_id, i) => { if (!have.has(film_id)) list.unshift({ film_id, created_at: iso(now - i) }); });
-      save();
-    },
-    async removeBacklog(id) {
-      const list = (w.backlog ||= {})[uid] || [];
-      w.backlog[uid] = list.filter((r) => r.film_id !== id);
-      save();
-    },
     async matchTitles() { return null; },
 
     resetDemo() { localStorage.removeItem(KEY); localStorage.removeItem(SESSION); },

@@ -1,8 +1,9 @@
 import { $, esc, ICON, toast, debounce } from "../util.js";
 import { film, filmCount, filmsLoaded, searchFilms, allFilms, genreNames, freeArtOnly } from "../films.js";
 import { api } from "../api/index.js";
-import { S, loadSession, clearSession, rankedCount, updateMe, rankedIds, myRows, takeReturn } from "../state.js";
-import { cardHTML, userRowHTML, avatarHTML, confirmDialog, posterInner, yearText } from "../ui.js";
+import { S, loadSession, clearSession, rankedCount, updateMe, rankedIds, myRows, takeReturn, guestThings, moveGuestThings } from "../state.js";
+import { forgetOutbox } from "../saves.js";
+import { cardHTML, userRowHTML, avatarHTML, confirmDialog, posterInner, problemHTML, thisDevice, yearText } from "../ui.js";
 import { followBtnHTML } from "./feed.js";
 import { sample, byPopularity } from "../variety.js";
 
@@ -21,12 +22,23 @@ const GOOGLE_G = `<svg class="g-logo" viewBox="0 0 48 48" aria-hidden="true"><pa
 const reroute = () => document.dispatchEvent(new CustomEvent("movi:reroute"));
 async function enterApp() {
   await loadSession();
-  if (S.join) return reroute();
+  if (S.join || S.trouble) return reroute();
   if (!S.me) throw new Error("Couldn't load your profile. Try again.");
   document.dispatchEvent(new CustomEvent("movi:auth"));
+  await bringGuestThings();
   // A shared link that sent them to sign in wins over the usual landing page.
   const target = takeReturn() || (needsOnboarding() && rankedCount() === 0 && !S.backlog.length ? "#/onboarding" : "#/feed");
   if (location.hash === target) reroute(); else location.hash = target;
+}
+
+// What they ranked and saved here before they had an account comes along. An account that already has lists is asked
+// first: someone else may have been using this browser. "Not now" leaves everything where it is.
+async function bringGuestThings() {
+  const g = guestThings();
+  const count = [g?.ranked.length && `${g.ranked.length} ranked`, g?.watch.length && `${g.watch.length} saved`, g?.backlog.length && `${g.backlog.length} to rank`].filter(Boolean).join(", ");
+  const empty = !rankedCount() && !S.watch.length && !S.backlog.length;
+  if (g && !empty && !(await confirmDialog({ title: `Add the films from this ${thisDevice()}?`, text: `You had ${count} here before signing in. Films already in your account keep their place.`, ok: "Add them", cancel: "Not now" }))) return;
+  if (moveGuestThings()) toast(`Moved to your account: ${count}`);
 }
 
 // ---------- Join Movi ----------
@@ -329,8 +341,9 @@ export async function renderOnboarding(view) {
   }
   view.innerHTML = `<div class="ob">${steps}<h1>Follow people</h1><p class="muted">Their rankings fill your feed.</p><div id="ob-people" class="ulist"></div>
     <div class="row-c"><button class="btn primary" data-act="ob-done">Go to feed ${ICON.chevron}</button></div></div>`;
-  const ps = (await api.listProfiles({ limit: 30 })).filter((p) => p.id !== S.me.id);
-  $("#ob-people").innerHTML = ps.map((p) => userRowHTML(p, followBtnHTML(p), `${p.ranked_count} ranked`)).join("") || `<p class="muted">No one else is here yet. Invite friends from your profile.</p>`;
+  let ps;
+  try { ps = (await api.listProfiles({ limit: 30 })).filter((p) => p.id !== S.me.id); } catch (e) { if ($("#ob-people")) $("#ob-people").innerHTML = problemHTML(e); return; }
+  if ($("#ob-people")) $("#ob-people").innerHTML = ps.map((p) => userRowHTML(p, followBtnHTML(p), `${p.ranked_count} ranked`)).join("") || `<p class="muted">No one else is here yet. Invite friends from your profile.</p>`;
 }
 export function onboardingNext() { obStep = 2; renderOnboarding($("#view")); }
 export function onboardingDone() { finishOnboarding(); obStep = 1; location.hash = "#/feed"; }
@@ -419,6 +432,7 @@ export function exportData() {
     profile: S.me,
     rankings: myRows().map((r) => ({ ...r, title: film(r.film_id).title, year: film(r.film_id).year })),
     watchlist: S.watch.map((w) => ({ ...w, title: film(w.film_id).title, year: film(w.film_id).year })),
+    to_rank: S.backlog.map((b) => ({ ...b, title: film(b.film_id).title, year: film(b.film_id).year })),
   };
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
@@ -435,9 +449,11 @@ export async function deleteAccount() {
   });
   if (!ok) return;
   try {
+    const id = S.me.id;
     await api.deleteAccount();
     toast("Your Movi data was deleted");
-    clearSession();
+    forgetOutbox(id);
+    clearSession({ gone: true });
     // Still signed in (another of our apps uses this sign-in): they land on the join screen, and
     // nothing is recreated unless they choose to join again.
     if (api.uid) await enterApp();

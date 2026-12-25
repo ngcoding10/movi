@@ -4,6 +4,7 @@
 // the views expect, so nothing outside this file knows which backend is in use.
 import { createCore, loadSdkFromCdn } from "../core.js";
 import { scoreFor, ORDER } from "../model.js";
+import { applyListOps, sameLists } from "../ops.js";
 import { rankPeople } from "../people-match.js";
 
 const IN_MAX = 30; // Firestore allows at most 30 values in an "in" filter
@@ -29,10 +30,14 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
   const requireUser = () => { const id = me(); if (!id) throw new Error("Please sign in first"); return id; };
   const data = (snap) => snap.data({ serverTimestamps: "estimate" });
   const iso = (t) => (t?.toDate ? t.toDate() : t != null ? new Date(t) : new Date()).toISOString();
+  // Errors in words that are fine to show. `code` stays, and is "unavailable" for everything that is worth trying again
+  // later: no connection, no answer, or a database that is down or over its daily limit.
+  const LATER = new Set(["unavailable", "deadline-exceeded", "resource-exhausted", "internal", "unknown", "cancelled", "aborted"]);
+  const problem = (message, code) => Object.assign(new Error(message), { code });
   const friendly = (e) => {
-    const code = String(e?.code ?? "");
-    if (code === "permission-denied") return new Error("That isn't allowed. Try signing out and back in.");
-    if (code === "unavailable") return new Error("You seem to be offline");
+    const code = String(e?.code ?? "").replace(/^firestore\//, "");
+    if (code === "permission-denied" || code === "unauthenticated") return problem("That isn't allowed. Try signing out and back in.", "permission-denied");
+    if (LATER.has(code)) return problem(navigator.onLine === false ? "You're offline" : "Movi's database can't be reached right now", "unavailable");
     return e instanceof Error ? e : new Error(String(e));
   };
   const run = async (fn) => { try { return await fn(); } catch (e) { throw friendly(e); } };
@@ -68,8 +73,10 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
   }
   async function profilesOf(ids) {
     const list = uniq(ids);
-    const ps = await Promise.all(list.map((id) => profileOf(id).catch(() => null)));
-    return new Map(list.map((id, i) => [id, ps[i]]));
+    const asked = await Promise.allSettled(list.map((id) => profileOf(id)));
+    // One profile that can't be read leaves a gap; none at all means that the database isn't answering.
+    if (list.length && asked.every((a) => a.status === "rejected")) throw asked[0].reason;
+    return new Map(list.map((id, i) => [id, asked[i].value ?? null]));
   }
   const withProfiles = async (rows, key = "user_id") => {
     const map = await profilesOf(rows.map((r) => r[key]));
@@ -111,9 +118,7 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
     return profileOf(uid, true);
   }
 
-  // ───────── my own ranking, kept in memory so saving needs no extra reads ─────────
-  let mine = null; // { uid, at: {filmId: ms}, ids: Set<filmId>, entries: Map<filmId, entry doc> }
-  const forget = () => { mine = null; profileCache.clear(); stamps.clear(); };
+  const forget = () => { profileCache.clear(); stamps.clear(); };
   const stamps = new Map(); // ISO time shown to the views -> exact Firestore timestamp (feed paging)
   const stamp = (t) => {
     const s = iso(t);
@@ -138,7 +143,7 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
     ]);
     const lists = listsSnap.exists() ? data(listsSnap) : {};
     const entries = new Map(entriesSnap.docs.map((d) => [d.get("filmId"), data(d)]));
-    return { lists, entries };
+    return { lists, entries, stale: listsSnap.metadata.fromCache || entriesSnap.metadata.fromCache };
   }
   /** One movi_lists document as rows: bucket, position, score (worked out from position). */
   function listRows(userId, lists, entries = null) {
@@ -163,13 +168,75 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
     }
     return rows;
   }
-  async function myState() {
-    const uid = requireUser();
-    if (mine?.uid === uid) return mine;
-    const { lists, entries } = await loadLists(uid);
-    mine = { uid, at: { ...(lists.at || {}) }, ids: new Set(ORDER.flatMap((b) => lists[b] || [])), entries };
-    return mine;
+  const watchRows = (snap) => Object.entries(snap.exists() ? snap.get("items") || {} : {})
+    .map(([id, v]) => ({ film_id: Number(id), from_user: v?.from ?? null, created_at: iso(Number(v?.at) || 0) }))
+    .filter((r) => isFilm(r.film_id))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const backlogRows = (snap) => Object.entries(snap.exists() ? snap.get("items") || {} : {})
+    .map(([id, at]) => ({ film_id: Number(id), created_at: iso(Number(at) || 0) }))
+    .filter((r) => isFilm(r.film_id))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+  // ───────── saving: the steps from ops.js, applied to what the account holds now ─────────
+  // Each document is read and written in one transaction, so a save from an older page or a second device adds to the
+  // newer list instead of replacing it, and the same step arriving twice changes nothing.
+  const GIVE_UP = 20000;
+  function transaction(fn) {
+    let dead = false, timer;
+    const work = F.runTransaction(db, (tx) => { if (dead) throw problem("Too late", "cancelled"); return fn(tx); }, { maxAttempts: 4 });
+    work.catch(() => {});
+    const limit = new Promise((_, no) => { timer = setTimeout(() => { dead = true; no(problem("No answer", "unavailable")); }, GIVE_UP); });
+    return Promise.race([work, limit]).finally(() => clearTimeout(timer));
   }
+  const ENTRY_KEYS = { note: "note", watched_on: "watchedOn", watched_where: "watchedWhere", watched_with: "watchedWith", rewatch: "rewatch" };
+
+  async function sendLists(uid, ops) {
+    const saved = await transaction(async (tx) => {
+      const snap = await tx.get(ref("movi_lists", uid));
+      const cur = snap.exists() ? snap.data() : {};
+      const seen = new Set();
+      const base = Object.fromEntries(ORDER.map((b) => [b, (Array.isArray(cur[b]) ? cur[b] : []).filter((id) => isFilm(id) && !seen.has(id) && seen.add(id))]));
+      const next = applyListOps(base, ops.filter((o) => isFilm(o.film)));
+      const ranked = new Map(ops.filter((o) => o.t === "rank").map((o) => [o.film, o.at]));
+      const old = cur.updatedAt?.toMillis?.() ?? Date.now();
+      const at = {};
+      for (const id of ORDER.flatMap((b) => next[b])) at[id] = cur.at?.[id] ?? ranked.get(id) ?? old;
+      const total = Object.keys(at).length;
+      if (!sameLists(base, next)) {
+        tx.set(ref("movi_lists", uid), { ...next, at, updatedAt: now() });
+        tx.update(ref("movi_profiles", uid), { rankedCount: total });
+      }
+      return { lists: { ...next, at, updatedAt: old }, total };
+    });
+    const cached = profileCache.get(uid);
+    if (cached) cached.p = { ...cached.p, ranked_count: saved.total };
+    return listRows(uid, saved.lists);
+  }
+  /** Watch details of one film. Only what was changed is changed; a film without any has no document. */
+  const sendEntry = (uid, filmId, ops) => transaction(async (tx) => {
+    const r = ref("movi_entries", `${uid}_${filmId}`);
+    const snap = await tx.get(r);
+    const cur = entryFields(snap.exists() ? snap.data() : ENTRY_DEFAULT);
+    let next = cur;
+    for (const op of ops) next = op.clear ? entryFields() : entryFields({ ...next, ...Object.fromEntries(Object.entries(op.patch || {}).filter(([k]) => ENTRY_KEYS[k]).map(([k, v]) => [ENTRY_KEYS[k], v])) });
+    if (entryEmpty(next)) { if (snap.exists()) tx.delete(r); return; }
+    if (!snap.exists() || Object.keys(ENTRY_DEFAULT).some((k) => next[k] !== cur[k])) tx.set(r, { uid, filmId, ...next, updatedAt: now() });
+  });
+  /** The watchlist and the To rank list: one map of films each. `changes`: [film id as text, what to store, or null to take it out]. */
+  const sendItems = (coll, uid, changes) => transaction(async (tx) => {
+    const snap = await tx.get(ref(coll, uid));
+    const have = snap.exists() ? snap.get("items") || {} : {};
+    const items = {};
+    for (const [id, v] of changes) {
+      if (v === null) { if (id in have) items[id] = F.deleteField(); else delete items[id]; } else if (!(id in have) || id in items) items[id] = v;
+    }
+    if (Object.keys(items).length) tx.set(ref(coll, uid), { items, updatedAt: now() }, { merge: true });
+  });
+  const sendPost = (uid, op) => transaction(async (tx) => {
+    const r = ref("movi_activities", op.id);
+    if ((await tx.get(r)).exists()) return;
+    tx.set(r, { uid, kind: op.kind, filmId: op.film, bucket: op.bucket ?? null, score: op.score ?? null, note: String(op.note || "").slice(0, 2000), createdAt: now(), likeCount: 0, commentCount: 0 });
+  });
 
   // ───────── feed helpers ─────────
   const toActivity = (d) => {
@@ -365,7 +432,6 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
       if (!okId(userId) || !me()) return [];
       return run(async () => {
         const { lists, entries } = await loadLists(userId);
-        if (userId === me()) mine = { uid: userId, at: { ...(lists.at || {}) }, ids: new Set(ORDER.flatMap((b) => lists[b] || [])), entries };
         return listRows(userId, lists, entries);
       });
     },
@@ -398,75 +464,61 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
         return withP.map((r, i) => ({ ...r, note: notes[i] || "" }));
       });
     },
-    /** Saves the whole ranking. The lists and the profile's count go in one batch (the rules require it). */
-    async saveLists(lists) {
+    /**
+     * Everything that belongs to the signed-in person, in one go. `me` is null when they aren't a Movi member.
+     * `stale`: the database didn't answer, and this is what Firebase kept in this browser from an earlier visit.
+     */
+    async getMine() {
       const uid = requireUser();
-      const next = { loved: [...lists.loved], fine: [...lists.fine], disliked: [...lists.disliked] };
-      const all = ORDER.flatMap((b) => next[b]);
-      if (new Set(all).size !== all.length) throw new Error("A film can only appear once");
-      if (!all.every(isFilm)) throw new Error("That film can't be ranked");
-      const st = await run(() => myState());
-      const at = {};
-      const t = Date.now();
-      for (const id of all) at[id] = st.at[id] ?? t;
-      const removed = [...st.ids].filter((id) => !(id in at));
-      await run(async () => {
-        const batch = F.writeBatch(db);
-        batch.set(ref("movi_lists", uid), { ...next, at, updatedAt: now() });
-        batch.update(ref("movi_profiles", uid), { rankedCount: all.length });
-        await batch.commit();
+      return run(async () => {
+        const [p, mine, watch, backlog, follows] = await Promise.all([
+          F.getDoc(ref("movi_profiles", uid)), loadLists(uid), F.getDoc(ref("movi_watchlists", uid)), F.getDoc(ref("movi_backlogs", uid)),
+          api.getFollows(uid).catch(() => null),
+        ]);
+        const stale = mine.stale || [p, watch, backlog].some((s) => s.metadata.fromCache);
+        // "Not found" only counts when the database itself says so.
+        if (!p.exists() && p.metadata.fromCache) throw problem("No answer", "unavailable");
+        return {
+          me: p.exists() ? remember(toProfile(uid, data(p))) : null, rows: listRows(uid, mine.lists, mine.entries),
+          watch: watchRows(watch), backlog: backlogRows(backlog), follows, stale,
+        };
       });
-      st.at = at;
-      st.ids = new Set(all);
-      const cached = profileCache.get(uid);
-      if (cached) cached.p = { ...cached.p, ranked_count: all.length };
-      // Notes and watch details of films that left the list go too (best effort; the ranking is already saved).
-      await Promise.all(removed.filter((id) => st.entries.has(id)).map((id) => {
-        st.entries.delete(id);
-        return remove(ref("movi_entries", `${uid}_${id}`)).catch(() => {});
-      }));
     },
-    async updateEntry(filmId, patch) {
+    /**
+     * Saves these steps (ops.js) in the account. Never throws for a step that fails:
+     * {done: ids of the steps the account now has, error: what stopped the others or null,
+     *  offline: true when trying again later will do, rows: the ranking as it is now, when that was part of it}
+     */
+    async send(ops, account) {
       const uid = requireUser();
-      if (!isFilm(filmId)) return;
-      const st = await run(() => myState());
-      const cur = st.entries.get(filmId);
-      const merged = entryFields({
-        ...ENTRY_DEFAULT, ...cur,
-        ...("note" in patch && { note: patch.note }),
-        ...("watched_on" in patch && { watchedOn: patch.watched_on }),
-        ...("watched_where" in patch && { watchedWhere: patch.watched_where }),
-        ...("watched_with" in patch && { watchedWith: patch.watched_with }),
-        ...("rewatch" in patch && { rewatch: patch.rewatch }),
-      });
-      const r = ref("movi_entries", `${uid}_${filmId}`);
-      if (entryEmpty(merged)) {
-        // Only films with notes or watch details have a document.
-        if (cur) { await remove(r); st.entries.delete(filmId); }
-        return;
+      if (account !== uid) throw problem("Someone else is signed in now", "unavailable");
+      const jobs = [];
+      const add = (group, job) => { if (group.length) jobs.push([group, job]); };
+      const kinds = (...t) => ops.filter((o) => t.includes(o.t));
+      let rows = null;
+      add(kinds("rank", "unrank"), async (g) => { rows = await sendLists(uid, g); });
+      const byFilm = new Map();
+      for (const o of kinds("entry")) if (isFilm(o.film)) (byFilm.get(o.film) || byFilm.set(o.film, []).get(o.film)).push(o);
+      for (const [filmId, group] of byFilm) add(group, (g) => sendEntry(uid, filmId, g));
+      add(kinds("watch", "unwatch"), (g) => sendItems("movi_watchlists", uid, g.filter((o) => isFilm(o.film)).map((o) => [String(o.film), o.t === "watch" ? { at: o.at, from: okId(o.from) ? o.from : null } : null])));
+      add(kinds("backlog", "unbacklog"), (g) => sendItems("movi_backlogs", uid, g.flatMap((o) => (o.t === "backlog" ? o.films.filter(isFilm).map((id, i) => [String(id), o.at - i]) : [[String(o.film), null]]))));
+      for (const o of kinds("post")) add([o], () => sendPost(uid, o));
+      // Steps no part of this site makes any more can't be sent; they don't hold up the others.
+      const done = ops.filter((o) => !jobs.some(([g]) => g.includes(o))).map((o) => o.k);
+      let error = null;
+      for (let i = 0; i < jobs.length && !(error?.code === "unavailable"); i += 6) {
+        await Promise.all(jobs.slice(i, i + 6).map(([group, job]) => job(group).then(
+          () => done.push(...group.map((o) => o.k)),
+          (e) => { const f = friendly(e); if (!error || f.code === "unavailable") error = f; },
+        )));
       }
-      await run(() => F.setDoc(r, { uid, filmId, ...merged, updatedAt: now() }, { merge: true }));
-      st.entries.set(filmId, { uid, filmId, ...merged });
+      return { done, error, offline: error?.code === "unavailable", rows };
     },
 
     // ───────── watchlist ─────────
     async getWatchlist(userId) {
       if (!okId(userId) || !me()) return [];
-      const snap = await run(() => F.getDoc(ref("movi_watchlists", userId)));
-      const items = snap.exists() ? snap.get("items") || {} : {};
-      return Object.entries(items)
-        .map(([id, v]) => ({ film_id: Number(id), from_user: v?.from ?? null, created_at: iso(Number(v?.at) || 0) }))
-        .filter((r) => isFilm(r.film_id))
-        .sort((a, b) => b.created_at.localeCompare(a.created_at));
-    },
-    async addWatch(filmId, fromUser = null) {
-      const uid = requireUser();
-      if (!isFilm(filmId)) return;
-      await run(() => F.setDoc(ref("movi_watchlists", uid), { items: { [filmId]: { at: Date.now(), from: okId(fromUser) ? fromUser : null } }, updatedAt: now() }, { merge: true }));
-    },
-    async removeWatch(filmId) {
-      const uid = requireUser();
-      await run(() => F.setDoc(ref("movi_watchlists", uid), { items: { [filmId]: F.deleteField() }, updatedAt: now() }, { merge: true }));
+      return watchRows(await run(() => F.getDoc(ref("movi_watchlists", userId))));
     },
 
     // ───────── follows (always immediate: every account is visible to members) ─────────
@@ -493,15 +545,6 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
     },
 
     // ───────── feed ─────────
-    async postActivity(a) {
-      const uid = requireUser();
-      const doc = {
-        uid, kind: a.kind, filmId: a.film_id, bucket: a.bucket ?? null, score: a.score ?? null, note: String(a.note || "").slice(0, 2000),
-        createdAt: now(), likeCount: 0, commentCount: 0,
-      };
-      const r = await run(() => F.addDoc(col("movi_activities"), doc));
-      return { id: r.id, user_id: uid, kind: doc.kind, film_id: doc.filmId, bucket: doc.bucket, score: doc.score, note: doc.note, created_at: new Date().toISOString() };
-    },
     async getFeed({ userIds = null, before = null, limit = 20 } = {}) {
       if (!me()) return [];
       const older = before ? [F.where("createdAt", "<", stamps.get(before) ?? F.Timestamp.fromDate(new Date(before)))] : [];
@@ -608,29 +651,6 @@ export async function createFirebaseApi({ config = null, appCheckSiteKey = null,
         topCache.catch(() => { topCache = null; });
       }
       return (await topCache).filter((f) => f.n >= minCount).slice(0, limit).map((f) => ({ film_id: f.filmId, avg_score: Number(f.avg), n: Number(f.n) }));
-    },
-
-    // ───────── "To rank" list (private) ─────────
-    async getBacklog() {
-      const uid = requireUser();
-      const snap = await run(() => F.getDoc(ref("movi_backlogs", uid)));
-      const items = snap.exists() ? snap.get("items") || {} : {};
-      return Object.entries(items)
-        .map(([id, at]) => ({ film_id: Number(id), created_at: iso(Number(at) || 0) }))
-        .filter((r) => isFilm(r.film_id))
-        .sort((a, b) => b.created_at.localeCompare(a.created_at));
-    },
-    async addBacklog(ids) {
-      const uid = requireUser();
-      const list = uniq(ids.filter(isFilm).map(String));
-      if (!list.length) return;
-      const t = Date.now();
-      const items = Object.fromEntries(list.map((id, i) => [id, t - i]));
-      await run(() => F.setDoc(ref("movi_backlogs", uid), { items, updatedAt: now() }, { merge: true }));
-    },
-    async removeBacklog(id) {
-      const uid = requireUser();
-      await run(() => F.setDoc(ref("movi_backlogs", uid), { items: { [id]: F.deleteField() }, updatedAt: now() }, { merge: true }));
     },
 
     /**

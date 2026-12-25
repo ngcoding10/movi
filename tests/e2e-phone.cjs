@@ -1,0 +1,121 @@
+// Moving about on a phone: the Back button, films on top of pages, coming back to where you were, and what people see
+// when something can't be loaded. Demo mode, no other service needed.
+//   python3 -m http.server 8765 (in docs/), then: cd tests && node e2e-phone.cjs
+const { chromium, devices } = require('playwright');
+const BASE = process.env.MOVI_URL || 'http://localhost:8765/';
+const { defaultBrowserType, ...iphone } = devices['iPhone 13'];
+const bad = [];
+const ok = (yes, what, more = '') => { console.log(`${yes ? 'ok  ' : 'BAD '} ${what} ${yes ? '' : more}`); if (!yes) bad.push(what); };
+
+(async () => {
+  const browser = await chromium.launch();
+  const errors = [];
+  const visitor = async (hash = '', { block = null, session = false } = {}) => {
+    const ctx = await browser.newContext({ ...iphone, deviceScaleFactor: 1 });
+    await ctx.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: 'window.MOVI_CONFIG={firebase:null};' }));
+    await ctx.route(/image\.tmdb\.org|wikimedia\.org|wikipedia\.org|googletagmanager/, (r) => r.abort());
+    if (block) await ctx.route(block, (r) => r.abort());
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(12000);
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(BASE + hash);
+    return { ctx, page };
+  };
+  const at = (page) => page.evaluate(() => ({ hash: location.hash, route: document.body.dataset.route, sheet: !document.querySelector('#sheet').hidden, y: Math.round(scrollY) }));
+  const idle = (page, ms = 350) => page.waitForTimeout(ms);
+
+  // ---- Back, with a film open
+  {
+    const { ctx, page } = await visitor('#/discover');
+    await page.waitForSelector('#quick .card .hit');
+    const rows = () => page.evaluate(() => [...document.querySelectorAll('#view [data-film]')].map((e) => e.dataset.film).join());
+    await page.evaluate(() => scrollTo(0, 900));
+    await idle(page);
+    const before = await rows();
+    await page.evaluate(() => [...document.querySelectorAll('#view .card .hit')].find((e) => e.getBoundingClientRect().top > 80).click());
+    await page.waitForSelector('.panel .acts');
+    ok(/^#\/film\/\d+$/.test((await at(page)).hash), 'an open film has an address of its own, to share');
+    await page.goBack();
+    await idle(page);
+    let s = await at(page);
+    ok(!s.sheet && s.route === 'discover' && s.hash === '#/discover', 'Back closes the film', JSON.stringify(s));
+    ok(await rows() === before && Math.abs(s.y - 900) < 3, 'and the page is where it was, with the same films', JSON.stringify(s));
+    // a film, another film from it, then the close button
+    await page.click('#quick .card .hit');
+    await page.waitForSelector('.panel .acts');
+    const next = page.locator('.panel .card .hit').first();
+    if (await next.count()) { await next.click(); await idle(page); }
+    await page.click('#sheet .close');
+    await idle(page);
+    s = await at(page);
+    ok(!s.sheet && s.hash === '#/discover', 'the close button closes all films at once, address included', JSON.stringify(s));
+    // closed and another one opened in the same moment
+    await page.evaluate(() => { document.querySelector('#quick .card .hit').click(); });
+    await page.waitForSelector('.panel .acts');
+    await page.evaluate(() => { document.querySelector('#sheet .close').click(); location.hash = '#/film/40'; });
+    await idle(page, 600);
+    s = await at(page);
+    ok(s.sheet && s.hash === '#/film/40', 'a film opened right after closing one stays open', JSON.stringify(s));
+    await page.goBack();
+    await idle(page);
+    // another page and back
+    await page.evaluate(() => scrollTo(0, 700));
+    await idle(page);
+    const list = await rows();
+    await page.click('.tabbar [data-nav=search]');
+    await page.waitForSelector('#q');
+    ok((await at(page)).y === 0, 'a new page starts at its top');
+    await page.fill('#q', 'alien');
+    await page.waitForSelector('#results .card .hit');
+    await page.click('#results .card .hit');
+    await page.waitForSelector('.panel .acts');
+    await page.goBack();
+    await idle(page);
+    ok(await page.inputValue('#q') === 'alien' && await page.locator('#results .card').count() > 0, 'Back from a film leaves the search as it was');
+    await page.goBack();
+    await page.waitForSelector('#quick .card');
+    await idle(page);
+    s = await at(page);
+    ok(await rows() === list && Math.abs(s.y - 700) < 3, 'Back to Discover: the same films, at the same place', JSON.stringify(s));
+    await page.goForward();
+    await idle(page);
+    ok(await page.inputValue('#q') === 'alien', 'and forward to the search again');
+    await ctx.close();
+  }
+  // ---- a link to a film
+  {
+    const { ctx, page } = await visitor('#/film/12');
+    await page.waitForSelector('.panel .acts');
+    await page.click('#sheet .close');
+    await idle(page, 500);
+    let s = await at(page);
+    ok(!s.sheet && s.hash === '#/discover' && s.route === 'discover', 'a shared film, closed, leads to Discover', JSON.stringify(s));
+    await page.goto(BASE + '#/lists');
+    await page.reload();
+    await idle(page, 600);
+    await page.evaluate(() => { location.hash = '#/settings'; });
+    await page.waitForSelector('.welcome:not(.boot)');
+    s = await at(page);
+    ok(s.hash === '#/welcome', 'a page for members leads a visitor to the sign-in page');
+    await page.goBack();
+    await idle(page);
+    ok((await at(page)).hash === '#/lists', 'and Back is not a trap', JSON.stringify(await at(page)));
+    await ctx.close();
+  }
+  // ---- nothing but plain words when the films can't be loaded
+  {
+    const { ctx, page } = await visitor('#/discover', { block: '**/data/**' });
+    await page.waitForSelector('#view .empty');
+    const text = await page.textContent('#view');
+    ok(/Try again/.test(text) && !/python|http\.server|undefined|TypeError|fetch/i.test(text), 'films that can\'t be loaded: said in plain words, with a button', text.slice(0, 200));
+    await ctx.unroute('**/data/**');
+    await page.click('#view [data-act=retry]');
+    await page.waitForSelector('#quick .card');
+    ok(true, 'and the button works');
+    await ctx.close();
+  }
+  ok(!errors.length, 'no errors on any page', errors.join('\n'));
+  await browser.close();
+  console.log(bad.length ? `FAILED: ${bad.join('; ')}` : 'all passed');
+  process.exit(bad.length ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

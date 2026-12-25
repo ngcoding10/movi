@@ -1,10 +1,11 @@
 import { $, esc, ICON, toast } from "./util.js";
 import { loadFilms, filmsLoaded, fetchAhead, film, isFilmId } from "./films.js";
 import { initApi, api } from "./api/index.js";
-import { S, rankedIds, removeBacklog, rememberReturn, loadSession, clearSession, signedIn, addWatch, removeWatch, skipFilm, removeRanking, follow, unfollow, removeFollower, refreshUnread } from "./state.js";
-import { fillMissingPosters, avatarHTML, closeModal, modalOpen, confirmDialog, spinnerHTML, emptyHTML, withTransition } from "./ui.js";
+import { S, rankedIds, removeBacklog, rememberReturn, loadSession, refreshSession, clearSession, signedIn, guestHas, addWatch, removeWatch, skipFilm, removeRanking, follow, unfollow, removeFollower, refreshUnread } from "./state.js";
+import { flush, saveStatus, forgetOutbox, forgetGuest } from "./saves.js";
+import { fillMissingPosters, avatarHTML, closeModal, modalOpen, confirmDialog, spinnerHTML, emptyHTML, problemHTML, withTransition, thisDevice, onBackPress } from "./ui.js";
 import { openFilm, openWaiting, closeFilm, refreshFilm, refreshFilmPoster, recommendDialog, shareFilm, sheetFilmId } from "./film-sheet.js";
-import { startRank, startQueue, cancelRank, flowActive, flowAction, flowKey, quickAdd, quickPick, requireMe, setFlowDoneHandler } from "./rank-flow.js";
+import { startRank, startQueue, cancelRank, flowActive, flowAction, flowKey, quickAdd, quickPick, requireMe, requireKeep, setFlowDoneHandler } from "./rank-flow.js";
 import { runMatch, addReviewed, clearReview } from "./views/torank.js";
 import { renderFeed, feedMore, toggleLike, toggleComments, deleteComment, followBtnHTML } from "./views/feed.js";
 import { renderDiscover, renderDiscoverFrame, renderSearch, fillSearch, drawResults, moreResults, refreshQuick, shuffleQuick } from "./views/discover.js";
@@ -22,7 +23,7 @@ const ROUTES = {
   feed: { auth: true, nav: "feed", render: (v) => renderFeed(v) },
   discover: { nav: "discover", render: (v) => renderDiscover(v), early: (v) => renderDiscoverFrame(v), films: () => draw(current, true) },
   search: { nav: "search", render: (v, a, p) => renderSearch(v, p), early: (v, a, p) => renderSearch(v, p), films: () => fillSearch() },
-  lists: { auth: true, nav: "lists", render: (v, a) => renderLists(v, a[0] || "been") },
+  lists: { keep: true, nav: "lists", render: (v, a) => renderLists(v, a[0] || (S.me || rankedIds().length || !S.watch.length ? "been" : "want")) },
   leaderboard: { nav: "leaderboard", render: (v) => renderLeaderboard(v), early: (v) => renderLeaderboard(v) },
   notifications: { auth: true, nav: "notifications", render: (v) => renderNotifications(v) },
   people: { auth: true, nav: "feed", render: (v) => renderPeople(v) },
@@ -31,44 +32,54 @@ const ROUTES = {
   onboarding: { auth: true, nav: "", render: (v) => renderOnboarding(v) },
   welcome: { guest: true, nav: "", render: (v) => renderWelcome(v), early: (v) => renderWelcome(v), films: () => fillWelcomeStage() },
   join: { nav: "", render: (v) => renderJoin(v) },
+  trouble: { nav: "", render: (v) => { v.innerHTML = problemHTML({ code: "unavailable" }, { title: "Your account can't be reached right now", text: "Nothing is lost: your lists are in your account. You can search and browse films in the meantime.", extra: `<a class="btn" href="#/discover">Browse films</a>` }); } },
   u: { nav: "profile", render: (v, a) => renderProfile(v, decodeURIComponent(a[0] || ""), a[1]), early: (v, a) => renderProfile(v, decodeURIComponent(a[0] || ""), a[1]) },
 };
 
-function parse() {
-  const raw = location.hash.replace(/^#\/?/, "");
+function parse(hash = location.hash) {
+  const raw = hash.replace(/^#\/?/, "");
   const [path, qs = ""] = raw.split("?");
   const parts = path.split("/").filter(Boolean);
   return { name: parts[0] || "", args: parts.slice(1), params: new URLSearchParams(qs), raw };
 }
 
 let current = null;
-async function route() {
-  let { name, args, params } = parse();
+// The address of the page that is drawn. An open film has an address of its own on top of it.
+let pageHash = null;
+const filmIn = (hash) => { const m = /^#\/film\/(\d+)/.exec(hash); return m ? Number(m[1]) : null; };
+async function route({ back = false } = {}) {
+  const id = filmIn(location.hash);
+  if (id == null || (S.join && !S.me)) return drawPage(location.hash, back);
+  // A film opens on top of a page: the one that is there, or the one that lay under it when they go back to it.
+  if (!current || current.name === "join") await drawPage(pageHash || (signedIn() ? "#/feed" : "#/discover"), back);
+  if (isFilmId(id) && filmIn(location.hash) === id) openFilm(id);
+}
+async function drawPage(hash, back = false) {
+  let { name, args, params } = parse(hash);
   // Signed in but not a Movi member yet: the join screen, whatever the address.
   if (S.join && !S.me) {
     current = { name: "join", args: [], params };
     return draw(current);
   }
-  if (name === "join") name = "";
-  if (name === "film") {
-    const id = Number(args[0]);
-    if (!current) {
-      current = { name: signedIn() ? "feed" : "discover", args: [], params: new URLSearchParams() };
-      await draw(current);
-    }
-    if (isFilmId(id)) openFilm(id);
-    return;
-  }
-  if (!ROUTES[name]) name = signedIn() ? "feed" : "welcome";
+  if (["join", "trouble"].includes(name) || !ROUTES[name]) name = signedIn() || S.trouble ? "feed" : guestHas() ? "discover" : "welcome";
   const r = ROUTES[name];
   // A link that needs an account (a shared profile, an invite) is remembered, so signing in lands on it.
-  if (!signedIn() && api.membersOnly && name === "u" && args[0]) rememberReturn(location.hash);
-  if (r.auth && !signedIn()) return go("#/welcome");
-  if (r.guest && signedIn()) return go("#/feed");
-  if (name === "u" && !args[0] && signedIn()) args = [S.me.username];
-  if (name === "u" && !args[0]) return go("#/welcome");
+  if (!signedIn() && api.membersOnly && name === "u" && args[0]) rememberReturn(hash);
+  if (S.trouble && (r.auth || r.guest || r.keep || name === "u")) { name = "trouble"; args = []; }
+  else {
+    // Another page instead: it takes this one's place in the history, so that Back doesn't lead here again.
+    const instead = (to) => { history.replaceState({ n: at }, "", to); return drawPage(to); };
+    if (r.auth && !signedIn()) return instead("#/welcome");
+    if (r.guest && signedIn()) return instead("#/feed");
+    if (name === "u" && !args[0] && signedIn()) args = [S.me.username];
+    if (name === "u" && !args[0]) return instead("#/welcome");
+  }
+  const kept = back && takeKept(name);
   current = { name, args, params };
+  pageHash = hash;
+  if (kept) return showKept(kept);
   await draw(current);
+  if (back) scrollTo(0, visited.get(at)?.y || 0);
 }
 
 // Switching tabs within one screen (My lists tabs, a profile's tabs) swaps content in place.
@@ -87,8 +98,8 @@ async function draw(c, keepScroll = false) {
     try {
       await r.render(v, c.args, c.params);
     } catch (e) {
-      console.error(e);
-      v.innerHTML = emptyHTML({ title: "Something went wrong", text: esc(e.message), action: `<button class="btn" onclick="location.reload()">Reload</button>` });
+      if (e.code !== "unavailable") console.error(e);
+      if (drawn === c) v.innerHTML = problemHTML(e);
     }
   };
   if (tabSwitch) return withTransition(render);
@@ -106,36 +117,104 @@ async function draw(c, keepScroll = false) {
 const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
 const rerender = () => current && draw(current, true);
 
+// ---------------- Going back ----------------
+// Every address visited gets a number, so that it is known whether someone goes back to a page or opens a new one, and
+// whether "back" stays in Movi. A page they go back to is where they left it: the rows of Discover (which are different
+// on each visit), the results of a search and the posts of the feed are kept, up to three pages, and so is the place
+// they had scrolled to.
+history.scrollRestoration = "manual";
+let at = history.state?.n ?? 1;
+if (!history.state?.n) history.replaceState({ ...history.state, n: at }, "");
+const visited = new Map();     // number -> {hash, y}: the page's address, and how far down they were
+const KEEP = ["discover", "search", "feed"];
+let keptPages = [];            // {name, n, me, drawn, nodes}
+function leavePage() {
+  visited.set(at, { hash: pageHash, y: scrollY });
+  if (!drawn || !KEEP.includes(drawn.name)) return;
+  keptPages = [...keptPages.filter((k) => k.name !== drawn.name), { name: drawn.name, n: at, me: S.me?.id, drawn, nodes: [...view().childNodes] }].slice(-3);
+}
+const takeKept = (name) => keptPages.find((k) => k.name === name && k.n === at && k.me === S.me?.id);
+function showKept(k) {
+  keptPages = keptPages.filter((x) => x !== k);
+  drawn = current = k.drawn;
+  document.body.dataset.route = k.name;
+  renderShell(ROUTES[k.name].nav);
+  view().classList.remove("enter");
+  view().replaceChildren(...k.nodes);
+  softRefresh();
+  scrollTo(0, visited.get(at)?.y || 0);
+}
+
 // Navigation before startup finishes is picked up by boot()'s own route() call, once the session is known.
 let booted = false;
-// Pages visited inside the app this session, so the back arrow knows whether "back" stays in Movi.
-let inAppSteps = 0;
+// A film closed with its button: the address steps back to the page under it. When that page was itself opened by a link
+// to a film, its address becomes the page's.
+let closingAll = false, meanwhile = null;       // meanwhile: where someone went before that step back had happened
+window.addEventListener("popstate", () => {
+  if (!closingAll) return;
+  if (!history.state) { meanwhile = location.hash; return; }
+  const to = meanwhile;
+  closingAll = false;
+  meanwhile = null;
+  if (filmIn(location.hash) != null) history.replaceState({ n: at }, "", pageHash || "#/");
+  if (to) location.hash = to;
+});
 window.addEventListener("hashchange", () => {
   if (!booted) {
     if (early && !api.uid) drawEarly();     // to another screen before the films arrived
     return;
   }
-  inAppSteps++;
+  const film = filmIn(location.hash);
   if (flowActive()) cancelRank();
   closeModal();
-  if (!location.hash.startsWith("#/film/")) {
+  const n = history.state?.n;
+  if (n === at) {
+    // Still on the same page: another film on top of it, or back to the page itself, which is exactly as it was.
+    if (film != null) return void route();
     if (sheetFilmId() != null) closeFilm();
-    scrollTo(0, 0);
+    if (location.hash === pageHash) return;
   }
-  route();
+  if (sheetFilmId() != null) closeFilm();
+  leavePage();
+  if (n != null) {
+    at = n;
+    if (film != null) { current = null; pageHash = visited.get(n)?.hash || null; }
+  } else {
+    at++;
+    for (const k of visited.keys()) if (k >= at) visited.delete(k);
+    keptPages = keptPages.filter((k) => k.n < at);
+    history.replaceState({ n: at }, "");
+  }
+  scrollTo(0, 0);
+  route({ back: n != null }).catch(console.error);
 });
+
+/** Opens a film with an address of its own, so that it can be shared, and the phone's Back button closes it. */
+function showFilm(id) {
+  if (!isFilmId(id)) return;
+  if (sheetFilmId() !== id) history.pushState({ n: at, film: id, depth: (history.state?.depth || 0) + 1 }, "", `#/film/${id}`);
+  openFilm(id);
+}
+function closeFilmView() {
+  closeFilm();
+  const depth = history.state?.depth;
+  if (depth) { closingAll = true; history.go(-depth); }
+  else if (filmIn(location.hash) != null) history.replaceState({ n: at }, "", pageHash || "#/");
+}
+// Android's Back button also closes a ranking or a dialog (iPhones have no such button).
+onBackPress(() => { if (modalOpen()) closeModal(); else if (flowActive()) flowKey(new KeyboardEvent("keydown", { key: "Escape" })); });
 
 // ---------------- Shell ----------------
 // Main tabs have their own button in the tab bar; every other page gets a back arrow on phones,
 // which matters most for the home-screen app, where there is no browser back button.
 function isSubPage() {
   if (!current) return false;
-  if (["feed", "discover", "lists", "welcome", "onboarding"].includes(current.name)) return false;
+  if (["feed", "discover", "lists", "welcome", "onboarding", "trouble"].includes(current.name)) return false;
   if (current.name === "u" && S.me && current.args[0] === S.me.username) return false;
   return true;
 }
 function goBack() {
-  if (inAppSteps > 0) history.back();
+  if (at > 1) history.back();
   else location.hash = S.me ? "#/feed" : "#/discover";
 }
 
@@ -153,23 +232,47 @@ function renderShell(active) {
   const bell = `<a class="iconbtn bell ${active === "notifications" ? "active" : ""}" href="#/notifications" aria-label="Notifications">${ICON.bell}${S.unread ? `<b>${S.unread > 9 ? "9+" : S.unread}</b>` : ""}</a>`;
   // Pages outside the app that anyone can read, for a visitor who has nothing of their own here yet.
   const pages = `<a href="lists/">${ICON.list}<span>Movie lists</span></a><a href="guides/">${ICON.book}<span>Guides</span></a>`;
+  // What a visitor ranked or saved in this browser, once there is something.
+  const own = !me && guestHas() ? tab("lists", "#/lists", ICON.bookmark, "My films") : "";
   $("#topnav").innerHTML = me
     ? `${tab("feed", "#/feed", ICON.home, "Feed")}${tab("discover", "#/discover", ICON.compass, "Discover")}${tab("lists", "#/lists", ICON.list, "My lists")}${tab("leaderboard", "#/leaderboard", ICON.trophy, "Leaderboard")}`
-    : `${tab("discover", "#/discover", ICON.compass, "Discover")}${tab("search", "#/search", ICON.search, "Search")}${pages}`;
+    : `${tab("discover", "#/discover", ICON.compass, "Discover")}${tab("search", "#/search", ICON.search, "Search")}${own}${pages}`;
   $("#topright").innerHTML = me
     ? `<a class="iconbtn ${active === "search" ? "active" : ""}" href="#/search" aria-label="Search">${ICON.search}</a>
        <a class="iconbtn mobile-only ${active === "leaderboard" ? "active" : ""}" href="#/leaderboard" aria-label="Leaderboard">${ICON.trophy}</a>
        ${bell}
        <button class="btn sm primary desktop-only" data-act="quick-add">${ICON.plus} Rank</button>
        <a class="me-link desktop-only ${active === "profile" ? "active" : ""}" href="#/u/${encodeURIComponent(me.username)}" aria-label="Your profile">${avatarHTML(me, 34)}</a>`
-    : `<a class="btn sm primary" href="#/welcome">Sign in</a>`;
+    : S.trouble ? "" : `<a class="btn sm primary" href="#/welcome">Sign in</a>`;
   $("#tabbar").innerHTML = me
     ? `${tab("feed", "#/feed", ICON.home, "Feed")}${tab("discover", "#/discover", ICON.compass, "Discover")}
        <button class="tab-add" data-act="quick-add" aria-label="Rank a film">${ICON.plus}</button>
        ${tab("lists", "#/lists", ICON.list, "Lists")}${tab("profile", `#/u/${encodeURIComponent(me.username)}`, ICON.user, "Profile")}`
-    : `${tab("discover", "#/discover", ICON.compass, "Discover")}${tab("search", "#/search", ICON.search, "Search")}${pages}`;
+    : `${tab("discover", "#/discover", ICON.compass, "Discover")}${tab("search", "#/search", ICON.search, "Search")}${own}${pages}`;
   document.body.classList.toggle("guest", !me);
+  drawSync();
 }
+
+// A line under the top bar, only while something is wrong: what isn't in the account yet, and that it is safe.
+function drawSync() {
+  const el = $("#sync");
+  const { waiting, failing, why } = saveStatus();
+  const n = `${waiting} change${waiting === 1 ? "" : "s"}`;
+  const off = navigator.onLine === false;
+  const text = why === "storage" ? `This browser has no room left, so ${n} ${waiting === 1 ? "is" : "are"} only on this page. Keep it open until ${waiting === 1 ? "it's" : "they're"} saved.`
+    : why === "refused" ? `${n} couldn't be saved to your account yet. ${waiting === 1 ? "It's" : "They're"} kept on this ${thisDevice()}.`
+    : failing ? `${off ? "You're offline." : "Movi's database can't be reached."} ${n} kept on this ${thisDevice()} and sent as soon as that works again.`
+    : S.stale ? `${off ? "You're offline." : "Your account can't be reached right now."} These are your lists as this ${thisDevice()} last saw them.`
+    : S.trouble && current?.name !== "trouble" ? "Your account can't be reached right now." : "";
+  if (el.hidden !== !text || el.dataset.text !== text) {
+    el.hidden = !text;
+    el.dataset.text = text;
+    el.innerHTML = text ? `<span>${esc(text)}</span><button class="btn sm" data-act="retry">Try now</button>` : "";
+  }
+}
+document.addEventListener("movi:saves", drawSync);
+addEventListener("offline", drawSync);
+addEventListener("online", drawSync);
 document.addEventListener("movi:posters", () => { fillMissingPosters(); refreshFilmPoster(); });
 // Films that couldn't be loaded before have arrived (the connection is back): show them properly.
 document.addEventListener("movi:films", () => {
@@ -179,13 +282,23 @@ document.addEventListener("movi:films", () => {
 });
 document.addEventListener("movi:unread", () => current && renderShell(ROUTES[current.name]?.nav));
 document.addEventListener("movi:auth", () => current && renderShell(ROUTES[current.name]?.nav));
-document.addEventListener("movi:signedout", () => { clearSession(); go("#/welcome"); });
+document.addEventListener("movi:signedout", () => { clearSession({ gone: true }); keptPages = []; go("#/welcome"); });
 document.addEventListener("movi:reroute", () => { if (booted) route(); });
-// The backend started late (on the first tap) and found someone already signed in.
+// The real backend took over from its stand-in, and it knows someone else (or no one) as signed in.
 document.addEventListener("movi:backend", async () => {
-  if (!booted || S.me || S.join) return;
-  await loadSession().catch(() => clearSession());
-  if (S.me || S.join) route();
+  if (!booted || (S.me && S.me.id === api.uid)) return;
+  const was = S.me;
+  if (was) clearSession({ gone: true });
+  await loadSession();
+  if (was && !S.me) toast("You've been signed out. Sign in again to see your lists.");
+  if (was || S.me || S.join || current?.name === "trouble") route(); else renderShell(ROUTES[current?.name]?.nav);
+});
+// The account's own version of the lists arrived, or another device or tab added something.
+document.addEventListener("movi:session", (e) => {
+  if (!booted || !current) return;
+  if (e.detail?.left || current.name === "trouble") return void route();
+  renderShell(ROUTES[current.name]?.nav);
+  if (!flowActive() && !view().contains(document.activeElement?.closest("input,textarea,select"))) softRefresh();
 });
 
 // ---------------- Refresh after changes ----------------
@@ -194,6 +307,7 @@ const removeItem = (el) => el && withTransition(() => el.remove(), { cards: true
 
 function softRefresh() {
   const n = current?.name;
+  if (!S.me) renderShell(ROUTES[n]?.nav);      // "My films" appears with a visitor's first save
   if (n === "discover") {
     refreshQuick();
     const gone = new Set([...rankedIds(), ...S.skip]);
@@ -223,18 +337,18 @@ async function act(name, el) {
   const id = el.dataset.id != null ? Number(el.dataset.id) : null;
   const uid = el.dataset.uid;
   switch (name) {
-    case "rank": if (requireMe()) startRank(id); return;
-    case "quick-add": if (requireMe()) quickAdd(); return;
+    case "rank": if (requireKeep()) startRank(id); return;
+    case "quick-add": if (requireKeep()) quickAdd(); return;
     case "qa-pick": return quickPick(id);
     case "watch":
     case "watch-from":
-      if (!requireMe()) return;
-      await addWatch(id, el.dataset.from || null);
-      toast("Saved to watchlist");
+      if (!requireKeep()) return;
+      addWatch(id, el.dataset.from || null);
+      toast(S.me ? "Saved to watchlist" : `Saved on this ${thisDevice()}. It's under My films.`);
       document.querySelectorAll(`.pbtn[data-id="${id}"][data-act="watch"]`).forEach((b) => { b.dataset.act = "unwatch"; b.classList.add("on"); b.querySelector("span").textContent = "Saved"; });
       return softRefresh();
     case "unwatch":
-      await removeWatch(id);
+      removeWatch(id);
       toast("Removed from watchlist");
       document.querySelectorAll(`.pbtn[data-id="${id}"][data-act="unwatch"]`).forEach((b) => { b.dataset.act = "watch"; b.classList.remove("on"); b.querySelector("span").textContent = "Save"; });
       return softRefresh();
@@ -242,12 +356,15 @@ async function act(name, el) {
     case "remove": {
       const ok = await confirmDialog({ title: `Remove ${film(id).title}?`, text: "It leaves your list and the films below it move up.", ok: "Remove", danger: true });
       if (!ok) return;
-      await removeRanking(id);
+      removeRanking(id);
       toast("Removed from your list");
       return softRefresh();
     }
     case "close-film": return closeFilmView();
     case "modal-close": return closeModal();
+    // To the sign-in page, and back to this film afterwards.
+    case "join-from": closeFilm(); rememberReturn(`#/film/${id}`); location.hash = "#/welcome"; return;
+    case "retry": return tryAgain();
     case "recommend": if (requireMe()) recommendDialog(id); return;
     case "share-film": return shareFilm(id);
     case "share-list": return shareList();
@@ -272,11 +389,11 @@ async function act(name, el) {
     case "bulk-add": await addReviewed(); return rerender();
     case "bulk-clear": clearReview(); return rerender();
     case "unbacklog":
-      await removeBacklog(id);
+      removeBacklog(id);
       toast("Removed from To rank");
       await removeItem(el.closest(".card"));
       return rerender();
-    case "rank-queue": if (requireMe()) startQueue(S.backlog.map((b) => b.film_id)); return;
+    case "rank-queue": if (requireKeep()) startQueue(S.backlog.map((b) => b.film_id)); return;
     case "feed-more": return feedMore();
     case "more": return moreResults();
     case "follow": {
@@ -313,15 +430,26 @@ async function act(name, el) {
     case "export": return exportData();
     case "forgot": return forgotPassword();
     case "google": return signInWithGoogle(el);
-    case "sign-out":
+    case "sign-out": {
+      if (saveStatus().waiting) {
+        toast("Saving your last changes…");
+        await Promise.race([flush(), new Promise((r) => setTimeout(r, 6000))]);
+      }
+      const { waiting } = saveStatus();
+      if (waiting && !(await confirmDialog({ title: "Sign out now?", text: `${waiting} change${waiting === 1 ? " hasn't" : "s haven't"} reached your account yet. ${waiting === 1 ? "It stays" : "They stay"} on this ${thisDevice()} and ${waiting === 1 ? "is" : "are"} sent the next time you sign in here.`, ok: "Sign out" }))) return;
       await api.signOut();
-      clearSession();
+      clearSession({ gone: true });
+      keptPages = [];
       clearReview();
       toast("Signed out");
       return go("#/welcome");
+    }
     case "delete-account": return deleteAccount();
     case "reset-demo":
       if (!(await confirmDialog({ title: "Reset demo data?", text: "Deletes every demo account and ranking in this browser.", ok: "Reset", danger: true }))) return;
+      if (S.me) forgetOutbox(S.me.id);
+      clearSession({ gone: true });
+      forgetGuest();
       api.resetDemo();
       location.hash = "#/welcome";
       location.reload();
@@ -329,6 +457,17 @@ async function act(name, el) {
     default:
       return flowAction(name, el);
   }
+}
+
+/** "Try again", wherever it stands: sends what waits, reads the account again and redraws the page. */
+async function tryAgain() {
+  const loaded = await loadFilms().then(() => true, () => false);
+  if (!loaded) return toast(navigator.onLine === false ? "Still no connection" : "Still can't be loaded. Try again in a minute.");
+  if (!booted) return location.reload();
+  if (S.trouble && !api.uid) await api.retry?.().catch(() => {});
+  if (S.me || api.uid) await Promise.all([flush(), refreshSession()]);
+  if (S.stale || S.trouble || saveStatus().failing) toast(navigator.onLine === false ? "Still no connection" : "Still can't be reached. Movi keeps trying.");
+  if (["trouble", "feed", "leaderboard", "notifications", "people", "together", "u"].includes(current?.name) || $("#view .empty")) route();
 }
 
 document.addEventListener("click", (e) => {
@@ -343,7 +482,7 @@ document.addEventListener("click", (e) => {
   if (f) {
     e.preventDefault();
     closeModal();
-    openFilm(Number(f.dataset.film));
+    showFilm(Number(f.dataset.film));
     return;
   }
   const q = e.target.closest('a[href="#quick"]');
@@ -357,11 +496,6 @@ document.addEventListener("keydown", (e) => {
   else if (sheetFilmId() != null) closeFilmView();
 });
 
-function closeFilmView() {
-  closeFilm();
-  if (location.hash.startsWith("#/film/")) history.replaceState(null, "", "#/" + (current ? [current.name, ...current.args].join("/") : "discover"));
-}
-
 // ---------------- Boot ----------------
 // The film database is large, so it downloads while the backend starts, and a signed-out visitor sees their screen
 // before it has arrived: complete where it needs no films, otherwise with plain cards in their place.
@@ -370,18 +504,19 @@ async function drawEarly() {
   const { name: asked, args: given, params, raw } = parse();
   let name = asked === "film" ? "discover" : asked;
   const args = asked === "film" ? [] : given;      // (a film's number is no part of the Discover behind it)
-  if (!ROUTES[name] || name === "join" || ROUTES[name].auth || (name === "u" && !args[0])) name = "welcome";
+  if (!ROUTES[name] || !ROUTES[name].early || (name === "u" && !args[0])) name = guestHas() ? "discover" : "welcome";
   closeFilm();
   if (name === "u") rememberReturn(location.hash);
   early = { name, raw };
   current = drawn = { name, args, params };
+  pageHash = asked === "film" ? "#/discover" : location.hash;
   document.body.dataset.route = name;
   renderShell(ROUTES[name].nav);
   if (asked === "film") openWaiting();
   await ROUTES[name].early(view(), args, params);
 }
 const filmsFailed = () => {
-  view().innerHTML = emptyHTML({ title: "Couldn't load the film database", text: "If you opened index.html directly from disk, run a local server instead: <code>python3 -m http.server</code> inside the <code>docs</code> folder, then visit localhost:8000." });
+  view().innerHTML = problemHTML({ code: "unavailable" }, { title: navigator.onLine === false ? "You're offline" : "The films couldn't be loaded", text: "Check your connection and try again. Everything you ranked and saved is safe." });
 };
 async function boot() {
   const films = loadFilms();
@@ -390,29 +525,30 @@ async function boot() {
   try {
     await initApi({ filmsReady: films });
   } catch (e) {
-    if (!(await films.then(() => true, () => false))) return filmsFailed();
-    view().innerHTML = emptyHTML({ title: "Couldn't connect to the server", text: `Check your connection and reload. (${esc(e.message)})`, action: `<button class="btn" onclick="location.reload()">Reload</button>` });
-    return;
+    console.error(e);
+    return filmsFailed();
   }
   api.onChange = () => refreshUnread();
   // Someone's own data is fetched while the films are on their way. (In demo mode they are here by now.)
-  const session = api.uid ? loadSession().catch(() => clearSession()) : null;
-  if (!api.uid && !filmsLoaded()) drawEarly().catch(console.error);
+  const session = loadSession();
+  if (!api.uid && !S.trouble && !filmsLoaded()) drawEarly().catch(console.error);
   try {
     await films;
   } catch {
     return filmsFailed();
   }
-  await (session || loadSession().catch(() => clearSession()));
+  await session;
   // New members land on onboarding from the home page only; a link to a specific page is respected.
   const atHome = ["", "#", "#/", "#/feed"].includes(location.hash);
-  if (S.me && atHome && needsOnboarding() && S.me.ranked_count === 0 && !S.backlog.length) location.hash = "#/onboarding";
+  if (S.me && !S.stale && atHome && needsOnboarding() && S.me.ranked_count === 0 && !S.backlog.length) history.replaceState({ n: at }, "", "#/onboarding");
   booted = true;
   // Still on the screen drawn early, still signed out: finish it, and leave the rest (and anything typed) as it is.
   if (early && early.raw === parse().raw && !signedIn() && !S.join) {
+    pageHash = parse().name === "film" ? "#/discover" : location.hash;
+    renderShell(ROUTES[early.name].nav);
     await ROUTES[early.name].films?.();
     if (parse().name === "film") await route();
   } else await route();
-  setInterval(() => { if (document.visibilityState === "visible") refreshUnread(); }, 40000);
+  setInterval(() => { if (document.visibilityState === "visible") refreshUnread(); }, 180000);
 }
 boot();

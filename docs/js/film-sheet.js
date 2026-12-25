@@ -12,7 +12,7 @@ export const PLACES = ["Theater", "Streaming", "Home", "TV", "Plane", "Other"];
 let current = null;
 
 export function similarFilms(seed, limit = 14, { vary = false } = {}) {
-  const taken = new Set([seed.id, ...(S.me ? [...rankedIds(), ...S.skip] : [])]);
+  const taken = new Set([seed.id, ...rankedIds(), ...S.skip]);
   const out = [];
   const films = allFilms();
   for (let i = 0; i < Math.min(films.length, 6000); i++) {
@@ -59,12 +59,12 @@ export async function openFilm(id) {
   bindDetails(id);
   const [det, stats, others] = await Promise.all([
     details(id),
-    api.filmStats([id]).catch(() => new Map()),
-    api.rankingsForFilm(id).catch(() => []),
+    api.filmStats([id]).catch(() => null),
+    api.rankingsForFilm(id).catch(() => null),
     S.me ? loadFriendRows().catch(() => []) : null,
   ]);
   if (current !== token) return;
-  Object.assign(current, { det, stats: stats.get(id) || null, others });
+  Object.assign(current, { det, stats: stats?.get(id) || null, others: others || [], unknown: !stats && !others });
   // Where Movi holds no proper description, the opening of the film's Wikipedia article follows.
   const short = det.href && det.plot.length < 120;
   current.text = short ? "wait" : "";
@@ -122,8 +122,7 @@ function rerender() {
   const focusKey = hadFocus ? (active.id ? `#${active.id}` : active.dataset.act ? `[data-act="${active.dataset.act}"]` : active.name ? `[name="${active.name}"]` : null) : null;
   // Anything typed into the watch details while the page was still loading is carried over to the redraw.
   const form = $("#sheet #details");
-  const entry = S.me ? S.entries.get(current.id) : null;
-  if (form && entry) Object.assign(entry, readDetails(form));
+  if (form) updateDetails(current.id, readDetails(form));
   $("#sheet").innerHTML = sheetHTML(film(current.id), current, false);
   // A redraw of the open page keeps its artwork steady instead of fading it in again.
   $("#sheet").querySelectorAll(".backdrop img").forEach((i) => i.classList.add("in"));
@@ -133,15 +132,18 @@ function rerender() {
 }
 
 export function closeFilm() {
+  // What was typed a moment ago is kept too.
+  const form = current && $("#sheet #details");
+  if (form) updateDetails(current.id, readDetails(form));
   current = null;
   closeLayer("#sheet");
 }
 
 function sheetHTML(f, data = null, animate = true) {
-  const s = S.me ? scoreOf(f.id) : null;
+  const s = scoreOf(f.id);
   const art = artwork(f, "s");
   const anim = animate ? "" : ' style="animation:none"';
-  const entry = S.me ? S.entries.get(f.id) : null;
+  const entry = S.entries.get(f.id);
 
   let yours = "";
   if (s) {
@@ -158,21 +160,23 @@ function sheetHTML(f, data = null, animate = true) {
     }
   }
 
-  const acts = !S.me
-    ? `<a class="btn primary" href="#/welcome">${ICON.rank} Join to rank</a>`
-    : s
-      ? `<button class="btn primary" data-act="rank" data-id="${f.id}">${ICON.rank} Re-rank</button>
-         <button class="btn" data-act="recommend" data-id="${f.id}">${ICON.send} Recommend</button>
-         <button class="btn icon" data-act="share-film" data-id="${f.id}" aria-label="Share">${ICON.share}</button>
+  const share = `<button class="btn icon" data-act="share-film" data-id="${f.id}" aria-label="Share">${ICON.share}</button>`;
+  const recommend = S.me ? `<button class="btn" data-act="recommend" data-id="${f.id}">${ICON.send} Recommend</button>` : "";
+  const acts = s
+    ? `<button class="btn primary" data-act="rank" data-id="${f.id}">${ICON.rank} Re-rank</button>
+         ${recommend}${share}
          <button class="btn ghost danger end" data-act="remove" data-id="${f.id}">Remove</button>`
-      : `<button class="btn primary" data-act="rank" data-id="${f.id}">${ICON.rank} Rank this film</button>
+    : `<button class="btn primary" data-act="rank" data-id="${f.id}">${ICON.rank} Rank this film</button>
          <button class="btn" data-act="${isWatch(f.id) ? "unwatch" : "watch"}" data-id="${f.id}">${isWatch(f.id) ? ICON.check + " Saved" : ICON.bookmark + " Save"}</button>
-         <button class="btn" data-act="recommend" data-id="${f.id}">${ICON.send} Recommend</button>
-         <button class="btn icon" data-act="share-film" data-id="${f.id}" aria-label="Share">${ICON.share}</button>`;
+         ${recommend}${share}`;
 
+  // Averages and members' rankings are for members only, so a visitor is told that rather than "no one".
   const global = data?.stats
     ? `<div class="statline"><span>${ICON.globe}</span><b>${Number(data.stats.avg_score).toFixed(1)}</b> average from ${data.stats.n} member${data.stats.n == 1 ? "" : "s"}</div>`
-    : data ? `<div class="statline muted"><span>${ICON.globe}</span>No one has ranked this yet</div>` : "";
+    : !data ? ""
+    : !S.me && api.membersOnly ? `<div class="statline muted"><span>${ICON.globe}</span><span><a href="#/welcome" data-act="join-from" data-id="${f.id}">Sign in</a> to see what members gave it</span></div>`
+    : data.unknown ? `<div class="statline muted"><span>${ICON.globe}</span>Members' scores can't be loaded right now</div>`
+    : `<div class="statline muted"><span>${ICON.globe}</span>No one has ranked this yet</div>`;
 
   let people = "";
   if (data?.others?.length) {
@@ -235,15 +239,12 @@ export function bindWhereChips(form, onChange) {
 function bindDetails(id) {
   const form = $("#sheet #details");
   if (!form) return;
-  let t;
-  const saveSoon = () => {
-    clearTimeout(t);
-    t = setTimeout(() => updateDetails(id, readDetails(form)), 400);
-  };
-  form.addEventListener("input", saveSoon);
-  form.addEventListener("change", saveSoon);
+  // Kept in this browser with every letter; sent to the account once they stop typing (state.js).
+  const save = () => updateDetails(id, readDetails(form));
+  form.addEventListener("input", save);
+  form.addEventListener("change", save);
   form.addEventListener("submit", (e) => e.preventDefault());
-  bindWhereChips(form, saveSoon);
+  bindWhereChips(form, save);
 }
 
 export async function recommendDialog(filmId) {
@@ -276,7 +277,7 @@ export async function recommendDialog(filmId) {
 
 export async function shareFilm(filmId) {
   const f = film(filmId);
-  const s = S.me ? scoreOf(filmId) : null;
+  const s = scoreOf(filmId);
   const url = `${location.origin}${location.pathname}#/film/${filmId}`;
   const text = s ? `I gave ${titleYear(f)} a ${s.score.toFixed(1)} on Movi` : `${titleYear(f)} on Movi`;
   try {

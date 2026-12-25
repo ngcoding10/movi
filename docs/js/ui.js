@@ -40,9 +40,9 @@ export function scoreHTML(score, cls = "") {
 }
 
 export function cardHTML(f, { acts = "", label = "" } = {}) {
-  const s = S.me ? scoreOf(f.id) : null;
+  const s = scoreOf(f.id);
   const badge = s ? `<span class="badge ${s.b}">${s.score.toFixed(1)}</span>` : "";
-  const rib = !s && S.me && isWatch(f.id) ? `<span class="ribbon" title="On your watchlist">${ICON.bookmark}</span>` : "";
+  const rib = !s && isWatch(f.id) ? `<span class="ribbon" title="On your watchlist">${ICON.bookmark}</span>` : "";
   return `<article class="card">${badge}${rib}<button class="hit" data-film="${f.id}" aria-label="${esc(titleYear(f))}">${posterHTML(f)}<div class="meta"><div class="t">${esc(f.title)}</div><div class="y">${label || yearText(f) || "Year unknown"}</div></div></button>${acts}</article>`;
 }
 
@@ -52,6 +52,21 @@ export const sectionHTML = (title, sub, body, link = "") =>
   `<section class="section"><div class="section-head"><div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ""}</div>${link}</div>${body}</section>`;
 
 export const emptyHTML = ({ title, text = "", action = "" }) => `<div class="empty"><h2>${title}</h2>${text ? `<p>${text}</p>` : ""}${action}</div>`;
+
+export const thisDevice = () => (matchMedia("(pointer: coarse)").matches ? "phone" : "computer");
+
+/** A page that couldn't be shown, in words for whoever is reading it. "Try again" is handled in app.js. */
+export function problemHTML(e, { title = "", text = "", extra = "" } = {}) {
+  const off = navigator.onLine === false;
+  const later = e?.code === "unavailable" || off;
+  return emptyHTML({
+    title: title || (off ? "You're offline" : later ? "This can't be reached right now" : "Something went wrong"),
+    text: esc(text || (off ? `This page needs a connection. Your own lists still open, and anything you save is kept on this ${thisDevice()} until you're back.`
+      : later ? "Movi's database isn't answering. Nothing you saved is lost. Try again in a minute."
+      : e?.message || "Try again in a minute.")),
+    action: `<div class="row-c"><button class="btn primary" data-act="retry">Try again</button>${extra}</div>`,
+  });
+}
 
 export function avatarHTML(p, size = 40) {
   if (!p) return `<span class="avatar" style="--s:${size}px"></span>`;
@@ -78,10 +93,13 @@ export function withTransition(update, { cards = false } = {}) {
   const root = document.documentElement;
   if (cards) root.classList.add("vt-cards");
   const t = document.startViewTransition(update);
+  // A second one started before this one ended: the page is right, only the animation is cut short.
+  t.ready.catch(() => {});
   t.finished.catch(() => {}).finally(() => root.classList.remove("vt-cards"));
   return t.updateCallbackDone;
 }
 export function unlockIfClear() {
+  unwatchBack();
   if ($("#sheet").hidden && $("#modal").hidden && $("#flow").hidden) document.body.classList.remove("locked");
 }
 
@@ -126,6 +144,7 @@ export function openModal(html, { onClose = null, wide = false } = {}) {
   el.innerHTML = `<div class="scrim" data-act="modal-close"></div><div class="dialog ${wide ? "wide" : ""}" role="dialog" aria-modal="true"><button class="close" data-act="modal-close" aria-label="Close">${ICON.close}</button>${html}</div>`;
   modalClose = onClose;
   lock();
+  watchBack();
   setTimeout(() => el.querySelector("input:not([type=hidden]),textarea")?.focus(), 30);
   return el.querySelector(".dialog");
 }
@@ -140,6 +159,17 @@ export function closeModal() {
 }
 export const modalOpen = () => !$("#modal").hidden && !closing.has("modal");
 
+// Where the browser can tell a page about the phone's Back button (Android), it closes what is open on top instead of
+// leaving the page.
+let backPressed = null, watcher = null;
+export const onBackPress = (fn) => { backPressed = fn; };
+function watchBack() {
+  if (typeof CloseWatcher !== "function" || watcher || !($("#modal").hidden === false || $("#flow").hidden === false)) return;
+  watcher = new CloseWatcher();
+  watcher.onclose = () => { watcher = null; backPressed?.(); setTimeout(watchBack, 250); };
+}
+function unwatchBack() { if (watcher && $("#modal").hidden && $("#flow").hidden) { watcher.onclose = null; watcher.destroy(); watcher = null; } }
+
 export function openLayer(id, html) {
   rememberFocus(id);
   const el = $(id);
@@ -147,6 +177,7 @@ export function openLayer(id, html) {
   el.hidden = false;
   el.innerHTML = html;
   lock();
+  watchBack();
   setTimeout(() => el.querySelector(".close, button")?.focus({ preventScroll: true }), 30);
   return el;
 }
@@ -161,12 +192,12 @@ export function spinnerHTML(text = "") {
   return `<div class="loading"><div class="reel"></div>${text ? `<p>${esc(text)}</p>` : ""}</div>`;
 }
 
-export function confirmDialog({ title, text, ok = "Confirm", danger = false }) {
+export function confirmDialog({ title, text, ok = "Confirm", cancel = "Cancel", danger = false }) {
   return new Promise((resolve) => {
     let answered = false;
     openModal(
       `<h2 class="dlg-title">${esc(title)}</h2><p class="muted">${esc(text)}</p>
-       <div class="dlg-acts"><button class="btn" data-act="modal-close">Cancel</button><button class="btn ${danger ? "danger-fill" : "primary"}" id="dlg-ok">${esc(ok)}</button></div>`,
+       <div class="dlg-acts"><button class="btn" data-act="modal-close">${esc(cancel)}</button><button class="btn ${danger ? "danger-fill" : "primary"}" id="dlg-ok">${esc(ok)}</button></div>`,
       { onClose: () => { if (!answered) resolve(false); } },
     );
     $("#dlg-ok").addEventListener("click", () => { answered = true; closeModal(); resolve(true); });

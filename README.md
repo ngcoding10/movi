@@ -98,7 +98,9 @@ docs/
   data/               film database (see below)
   title-poster.css    the look of the posters Movi draws
   js/app.js           router, header and tab bar, button handling
-  js/state.js         the signed-in user's data and the actions that change it
+  js/state.js         the person's own data (a member's, or a visitor's) and the actions that change it
+  js/ops.js           every change as a small step, so that two devices never undo each other's work
+  js/saves.js         keeps those steps in the browser until the account has them; also the copy the site opens with
   js/model.js         scoring, taste match, rec score, streaks, goals, badges
   js/films.js         film database loading, instant search, pictures
   js/tail.js          search in the lesser-known films
@@ -126,11 +128,14 @@ cd tests && npm install
 npm run e2e:demo                              # full demo-mode walkthrough in a browser
 npm run e2e:torank                            # To rank: paste a list, review, add a series, rank the queue
 npm run e2e:catalogue                         # the big catalogue: search, saved films, pictures with and without ads, hostile data, missing files
+npm run e2e:phone                             # the Back button, coming back to where you were, films that can't be loaded
 npm run site                                  # links, sitemaps, structured data, film files, ads on and off again (no browser)
+npm run unit                                  # the merging and keeping of saves (no browser)
 npm run e2e:live                              # two people using live mode against the Firebase emulators
+npm run e2e:saves                             # nothing saved gets lost: two phones, no signal, database down, no account yet
 ```
 
-`e2e:live` needs the emulators from the backend repo running (Auth 9099, Firestore 8080, Functions 5001). It opens the site as `http://localhost:8765/?emulator`, which is what points it at the emulators; that switch only works on localhost. Nothing in these tests touches a real project.
+`e2e:live` and `e2e:saves` need the emulators from the backend repo running (Auth 9099, Firestore 8080, Functions 5001). It opens the site as `http://localhost:8765/?emulator`, which is what points it at the emulators; that switch only works on localhost. Nothing in these tests touches a real project.
 
 ## The words on the list pages and guides
 

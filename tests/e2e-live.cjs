@@ -36,6 +36,7 @@ async function newUser(browser, name) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, ignoreHTTPSErrors: !!process.env.HTTPS_PROXY });
   // Never touch a real project from this test, whatever docs/config.js holds.
   await ctx.route('**/config.js', r => r.fulfill({ contentType: 'application/javascript', body: 'window.MOVI_CONFIG={firebase:null,appCheckSiteKey:null};' }));
+  await ctx.route('https://en.wikipedia.org/**', r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"type":"standard","extract":"A film."}' }));
   if (process.env.MOVI_SDK_DIR) await ctx.route('https://www.gstatic.com/firebasejs/**', r => {
     const file = path.join(process.env.MOVI_SDK_DIR, path.basename(new URL(r.request().url()).pathname));
     r.fulfill({ contentType: 'application/javascript; charset=utf-8', body: fs.readFileSync(file), headers: { 'access-control-allow-origin': '*' } });
