@@ -95,9 +95,17 @@ def main():
     linked = {int(x) for p in pages for x in re.findall(r"#/film/(\d+)", p.read_text(encoding="utf-8"))}
     ok(linked and max(linked) < films["total"], f"the {len(linked)} films linked to exist")
 
+    # shared links: each opens the app at its place, and has a picture of its own for the chat
+    links = {n: (DOCS / f"{n}.html").read_text(encoding="utf-8") for n in ("daily", "night", "top")}
+    ok(all(f'location.replace("./#/{n}"' in t and f'content="{SITE_URL}link-{n}.jpg"' in t and (DOCS / f"link-{n}.jpg").is_file() for n, t in links.items()), "the pages behind shared links open the app and have a picture")
+    daily = json.loads((DOCS / "data" / "daily.json").read_text(encoding="utf-8"))
+    tens = [*daily["days"], *daily["special"].values()]
+    ok(len(daily["days"]) % 7 == 0 and all(len(t) == 10 == len(set(t)) and all(0 <= i < len(films["films"]) for i in t) for t in tens), f"the Daily Five has ten different core films for each of its {len(daily['days'])} days")
+
     # what search engines read
     index = {p: g for p, g in pages.items() if g.meta.get("robots") != "noindex"}
-    ok([p.name for p in pages if p not in index] == ["404.html"], "only the error page is kept out of search engines")
+    aside = ["404.html", "daily.html", "night.html", "top.html"]
+    ok([p.name for p in pages if p not in index] == aside, "only the error page and the pages behind shared links are kept out of search engines")
     ok(all(g.canonical == url_of(p) for p, g in index.items()), "canonical addresses", str([(p.name, g.canonical) for p, g in index.items() if g.canonical != url_of(p)][:5]))
     ok(all(g.meta.get("og:url") == g.canonical for g in index.values()), "og:url is the same address")
     for what, get in (("title", lambda g: g.title), ("description", lambda g: g.meta.get("description") or "")):
@@ -121,7 +129,7 @@ def main():
     borrowed = [p.name for p, t in text.items() if "Text from Wikipedia" in t]
     ok(not borrowed, "every film on a list page has a note of Movi's own (tools/film_notes.txt)", str(borrowed))
     menu = lambda t: re.search(r'<nav[^>]*aria-label="Site"[^>]*>(.*?)</nav>', t, re.S)
-    lost = [p.name for p in pages if p.name not in ("404.html",) and p != DOCS / "index.html" and not ((m := menu(p.read_text(encoding="utf-8"))) and all(x in m[1] for x in ("lists/", "guides/", "about.html", "contact.html")))]
+    lost = [p.name for p in pages if p.name not in aside and p != DOCS / "index.html" and not ((m := menu(p.read_text(encoding="utf-8"))) and all(x in m[1] for x in ("lists/", "guides/", "about.html", "contact.html")))]
     ok(not lost, "every page has the menu", str(lost))
 
     # the film files

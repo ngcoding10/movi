@@ -119,3 +119,83 @@ test("a visitor's things: the last word about a film counts", () => {
   saves.forgetGuest();
   assert.equal(kept.has("movi.guest"), false);
 });
+
+// ---------- The Daily Five, movie night, share cards (play.js) ----------
+const play = await import("../docs/js/play.js");
+const { readFileSync } = await import("node:fs");
+const daily = JSON.parse(readFileSync(new URL("../docs/data/daily.json", import.meta.url), "utf8"));
+
+test("films survive the trip through a link, and nonsense doesn't", () => {
+  const ids = [0, 35, 36, 42999, 433449];
+  assert.deepEqual(play.unpackFilms(play.packFilms(ids)), ids);
+  assert.deepEqual(play.unpackFilms("5-5-A-<b>-zzzzzz--6"), [5, 6]);
+  assert.deepEqual(play.unpackFilms(undefined), []);
+  assert.equal(play.unpackFilms(Array.from({ length: 50 }, (_, i) => i.toString(36)).join("-")).length, 12);
+});
+test("names survive too, whatever is in them, and a link never ends in a full stop", () => {
+  for (const name of ["Sam J.", "Zoë (2)", "a/b#c?d", "李雷", "100%"]) {
+    const packed = play.packName(name);
+    assert.equal(play.unpackName(packed), name);
+    assert.match(packed, /^[\w%-]*$/);
+  }
+  assert.equal(play.unpackName("%E0%A4%A"), "");
+  assert.equal(play.cleanName("  a\n\u0000 b  " + "x".repeat(99)).length, 24);
+});
+test("a day is the day on the wall, and the same films for everyone", () => {
+  assert.equal(play.dayNumber(new Date(2026, 11, 25, 0, 1)), 1);
+  assert.equal(play.dayNumber(new Date(2026, 11, 25, 23, 59)), 1);
+  assert.equal(play.dayNumber(new Date(2027, 11, 25, 12)), 366);
+  assert.equal(play.themeOf(1), "Christmas films");
+  assert.equal(play.themeOf(366), "Christmas films");
+  assert.equal(play.themeOf(8), play.THEMES[0]);
+  // Two years on, every day has five pairs of ten different films.
+  for (let n = 1; n < 800; n++) assert.equal(new Set(play.pairsOf(n, daily).flat()).size, 10, `day ${n}`);
+});
+test("the streak counts up to today, or to yesterday while today is still open", () => {
+  const days = { 3: "00000", 5: "00000", 6: "00000", 7: "00000" };
+  assert.equal(play.dailyStreak(days, 7), 3);
+  assert.equal(play.dailyStreak(days, 8), 3);
+  assert.equal(play.dailyStreak(days, 9), 0);
+  assert.equal(play.dailyStreak({}, 1), 0);
+});
+test("agreeing counts only pairs that both have seen", () => {
+  assert.deepEqual(play.agreement("01012", "01102"), { both: 4, same: 2 });
+  assert.deepEqual(play.agreement("22222", "00000"), { both: 0, same: 0 });
+  assert.equal(play.validPicks("01012"), "01012");
+  for (const bad of ["0101", "01013", "", undefined]) assert.equal(play.validPicks(bad), null);
+});
+test("votes survive the trip, and each person votes once", () => {
+  const votes = [{ key: "abc123", yes: [true, false, true, false, false, false, false, false, false, true], name: "Ana" }, { key: "zzz999", yes: Array(10).fill(false), name: "" }];
+  const parts = play.packVotes(votes).split("/");
+  assert.deepEqual(play.unpackVotes(parts, 10), votes);
+  assert.equal(play.unpackVotes([...parts, parts[0], "x", "ABC.1.x", undefined], 10).length, 2);
+  const ids = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+  assert.deepEqual(play.saveNight(ids, votes).map((v) => v.key), ["abc123", "zzz999"]);
+  const again = play.saveNight(ids, [{ ...votes[0], yes: Array(10).fill(true) }]);
+  assert.equal(again.length, 2);
+  assert.deepEqual(play.tally(ids, again)[0].yes.map((v) => v.key), ["abc123"]);
+  assert.equal(play.nights().length, 1);
+});
+test("in January people look back on the year before", () => {
+  assert.equal(play.yearToShow(new Date(2026, 11, 25)), 2026);
+  assert.equal(play.yearToShow(new Date(2027, 0, 15)), 2026);
+  assert.equal(play.yearToShow(new Date(2027, 1, 1)), 2027);
+});
+test("how alike two lists are ordered", () => {
+  assert.deepEqual(play.sameOrder([1, 2, 3, 4], [3, 9, 1, 2]), { pairs: 3, same: 1 });
+  assert.deepEqual(play.sameOrder([1, 2], [1]), { pairs: 0, same: 0 });
+});
+test("a full or broken browser store never stops a game", () => {
+  play.saveDaily(4, "01010");
+  play.saveFriend(4, "Kim", "11111");
+  play.saveFriend(4, "Kim", "00000");
+  assert.deepEqual(play.dailyFriends(4), [{ name: "Kim", picks: "00000" }]);
+  full = true;
+  play.saveDaily(5, "01010");
+  full = false;
+  assert.deepEqual(play.dailyDays(), { 4: "01010" });
+  kept.set("movi.play", "{broken");
+  assert.deepEqual(play.dailyDays(), {});
+  play.saveDaily(6, "22222");
+  assert.deepEqual(play.dailyDays(), { 6: "22222" });
+});

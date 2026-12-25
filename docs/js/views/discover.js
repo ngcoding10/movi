@@ -8,6 +8,7 @@ import { recommendFor, similarFilms } from "../film-sheet.js";
 import { beginPage, sample, byPopularity } from "../variety.js";
 import { genreAffinity } from "../model.js";
 import { followBtnHTML } from "./feed.js";
+import { playStripHTML } from "../play-strip.js";
 
 const GENRE_RAILS = [
   ["Science Fiction", "Sci-fi"], ["Animated", "Animation"], ["Horror", "Horror"], ["Comedy", "Comedies"],
@@ -34,7 +35,7 @@ const guestHero = () => `<div class="hero"><h1>Stop rating movies.<br>Start <em>
 export function renderDiscoverFrame(view) {
   const card = `<div class="card"><div class="poster"></div><div class="meta"><div class="t">&nbsp;<br>&nbsp;</div><div class="y">&nbsp;</div></div></div>`;
   const row = `<div class="frame" aria-hidden="true">${sectionHTML("&nbsp;", "", `<div class="rail">${card.repeat(10)}</div>`)}</div>`;
-  view.innerHTML = `${guestHero()}${SEARCH_LINK}<p class="sr-only" role="status">Loading films…</p>${row.repeat(3)}`;
+  view.innerHTML = `${guestHero()}${SEARCH_LINK}${playStripHTML()}<p class="sr-only" role="status">Loading films…</p>${row.repeat(3)}`;
 }
 
 export async function renderDiscover(view) {
@@ -60,6 +61,7 @@ export async function renderDiscover(view) {
   const exclude = notNewIds();
   view.innerHTML = `${hero}
     ${SEARCH_LINK}
+    ${playStripHTML()}
     <section class="section quick" id="quick"></section>
     ${n >= 3 ? sectionHTML("Recommended for you", "Based on your top genres", railHTML(recommendFor(18))) : ""}
     <div id="friends-trending"></div>

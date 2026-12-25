@@ -4,6 +4,7 @@ import { BUCKETS, streaks, goalProgress } from "../model.js";
 import { api } from "../api/index.js";
 import { S, followingIds, myRows, scoreOf, isWatch } from "../state.js";
 import { posterHTML, avatarHTML, nameHTML, scoreHTML, emptyHTML, problemHTML, userRowHTML, demoTag, withTransition, yearText } from "../ui.js";
+import { dailyTileHTML } from "../play-strip.js";
 
 let feedTab = "following";
 let cursor = null;
@@ -21,6 +22,7 @@ export async function renderFeed(view) {
       <div class="feed-main">
         <div class="feed-head"><h1>Feed</h1>
           <div class="seg" role="tablist">${["following", "everyone"].map((t) => `<button role="tab" class="${feedTab === t ? "on" : ""}" data-feedtab="${t}">${t === "following" ? "Following" : "Everyone"}</button>`).join("")}</div></div>
+        <nav class="pstrip one" aria-label="Play">${dailyTileHTML()}</nav>
         <div id="posts">${postSkeletonHTML.repeat(3)}</div>
         <div class="more" id="feed-more"></div>
       </div>

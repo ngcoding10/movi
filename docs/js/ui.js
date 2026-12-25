@@ -44,6 +44,9 @@ const phone = matchMedia("(max-width: 700px)");
 export const largeSize = () => (phone.matches ? "m" : "l");
 const posterFacts = (f) => ({ id: f.id, title: f.title, year: f.year, genres: genreNames(f) });
 
+/** Resolves when the pictures in `el` are there, or can't be had. */
+export const whenShown = (el) => Promise.all([...el.querySelectorAll("img")].map((img) => (img.hasAttribute("src") && img.complete) || new Promise((yes) => { img.addEventListener("load", yes, { once: true }); img.addEventListener("error", yes, { once: true }); })));
+
 /** What goes inside a poster frame: the film's artwork, or the poster Movi draws for it. */
 export function posterInner(f, size = "m") {
   const art = artwork(f, size);

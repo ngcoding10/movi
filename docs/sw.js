@@ -16,7 +16,7 @@ const NOTE = `${ROOT}current-set`;     // in the cache "movi-meta": the name of 
 const ASKED = `${ROOT}last-check`;      // and when the site was last asked for changes
 const EVERY = 10 * 60000;              // (as long as browsers keep the site's files anyway)
 const FILMS = "movi-films";            // film data; its addresses change with its content
-const KEEP_FILMS = /^data\/(start\.json|index\.json|pics\/)/;
+const KEEP_FILMS = /^data\/(start\.json|index\.json|daily\.json|pics\/)/;
 
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(update("default").catch(() => {})); });
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));

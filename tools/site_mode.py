@@ -24,6 +24,7 @@ CONFIG = DOCS / "config.js"
 POSTERS = ROOT / "tools" / "posters.json"
 LOGO = ROOT / "tools" / "tmdb-logo.svg"
 PIC_SHARD = 500          # the same as in docs/js/films.js
+DAILY = DOCS / "data" / "daily.json"     # the films of the Daily Five (tools/build_daily.py)
 START_FILMS, START_GENRE = 450, 40       # data/start.json: the best-known films, and at least this many of every genre
 
 # name -> (while there are no ads, with ads). A part looks like this in a page: <!-- mode:name -->...<!-- /mode -->
@@ -151,6 +152,9 @@ def start_file(ads):
     chosen = set(order[:START_FILMS])
     for g in range(len(index["genres"])):
         chosen.update([i for i in order if g in films[i][2]][:START_GENRE])
+    # The Daily Five has to open at once too.
+    daily = json.loads(DAILY.read_text(encoding="utf-8"))
+    chosen.update(i for ten in [*daily["days"], *daily["special"].values()] for i in ten)
     return compact({"genres": index["genres"], "films": [[i, *films[i][:4], films[i][4] if len(films[i]) > 4 else 0, pics[i]] for i in sorted(chosen)]})
 
 
@@ -158,8 +162,9 @@ START = re.compile(r"<!-- start -->.*?<!-- /start -->", re.S)
 
 
 def start_link(ads):
-    """Asks for the start file as soon as the page is read. Its address changes with its content."""
-    return f'<!-- start --><link rel="preload" as="fetch" crossorigin id="start-films" href="data/start.json?v={hashlib.sha1(start_file(ads).encode()).hexdigest()[:12]}"><!-- /start -->'
+    """Asks for the start file as soon as the page is read. Its address changes with its content, and so does that of the Daily Five."""
+    mark = lambda text: hashlib.sha1(text.encode()).hexdigest()[:12]
+    return f'<!-- start --><link rel="preload" as="fetch" crossorigin id="start-films" href="data/start.json?v={mark(start_file(ads))}" data-daily="data/daily.json?v={mark(DAILY.read_text(encoding="utf-8"))}"><!-- /start -->'
 
 
 def write_pictures(ads):

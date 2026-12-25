@@ -57,7 +57,7 @@ export async function renderProfile(view, username, tab = "rankings") {
         ${match?.pct != null ? `<div class="match"><b>${match.pct}%</b> taste match <span class="muted">· ${match.common.length} films in common</span></div>` : match ? `<div class="match muted">Taste match needs more films in common (${match.common.length} so far)</div>` : ""}
       </div>
       <div class="pacts">
-        ${own ? `<a class="btn sm" href="#/settings">${ICON.gear} Edit profile</a>` : followBtnHTML(p, "")}
+        ${own ? `${p.ranked_count >= 3 ? `<a class="btn sm" href="#/card">${ICON.share} Top 10</a>` : ""}<a class="btn sm" href="#/settings">${ICON.gear} Edit profile</a>` : followBtnHTML(p, "")}
         <button class="btn sm ghost" data-act="share-profile" data-username="${esc(p.username)}" aria-label="Share profile">${ICON.link} Share</button>
       </div>
     </div>

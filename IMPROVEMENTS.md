@@ -18,9 +18,19 @@ code against the Firebase emulators. Speeds are for a mid-range phone (processor
 | 10 | **Long lists are slow.** All rows are drawn at once, and "Show more" draws everything again. | 1,500 films: 1.6 s, 12,300 elements; 20th "Show more": 0.72 s | fixed: 1,500 films in 0.09 s, 800 elements; 20th "Show more": 0.07 s |
 | 11 | **Pictures come too early or too big.** 21 fetched for 3 on the screen; 12 blurred ones behind the welcome page that phones hardly show; opening a film downloads its poster a second time in another size; 173 KB of picture data for the first film without a poster. | | fixed: only pictures near the screen, one size per film, 15 KB of picture data |
 | 12 | **Memory only grows:** every search file and film file read is kept until the page closes. | | fixed: only the files used last are kept |
-| 13 | **What people share hits a wall.** "Share top 10" is plain text, and its link asks the friend to sign in. | | open |
+| 13 | **What people share hits a wall.** "Share top 10" is plain text, and its link asks the friend to sign in. | | fixed: a picture for a story or a chat, and a link that opens without an account |
 | 14 | **Thumbs:** "See all" is 21 px high, and iPhones zoom in on fields with small text. | | fixed |
 | 15 | **Repeated requests:** the unread count every 40 s, everyone you follow again on every visit to Leaderboard and Notifications. | | fixed: every 3 minutes, and at most every 5 |
 | 16 | **Failures that look like loading:** "People to follow" pulses for ever, errors are shown in raw words. | | fixed |
 | 17 | **Going back to Discover** shuffles every row and jumps to the top, so the film you saw is gone. | | fixed |
 | 18 | **Creating an account with email can't work.** Email accounts are switched off in the Firebase project; only Google works. | "Firebase: Error (auth/operation-not-allowed)" after filling in the whole form | the form now says to use Google; **switching it on (or taking the form away) is the owner's decision** |
+
+## What was added to bring people back, and to be shared
+
+None of the three needs an account or the database, so they work while it is paused.
+
+| Feature | Why |
+|---|---|
+| **Daily Five** (`#/daily`): five pairs of films, the same for everyone that day, with a streak | a reason to open Movi every day, and a friend who gets the link plays the same five before seeing the picks |
+| **Movie night** (`#/night`): ten films, swipe yes or no, send the link on, see what everybody wants | "what do we watch?" is a question for two or more, so it only works by sending it to somebody |
+| **Share cards** (`#/card`): "My top 10" and "My 2026 in film" as a picture, with a link to the list | a list is the thing people here are proud of; the link opens without an account and asks for theirs |

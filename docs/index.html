@@ -29,6 +29,24 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Movi","url":"https://ngcoding10.github.io/movi/","description":"A free app for ranking the movies you've seen by picking which one you liked more."}</script>
   <title>Movi: rank every movie you've seen</title>
   <!-- mode:connect --><link rel="preconnect" href="https://image.tmdb.org"><!-- /mode -->
+  <!-- (Before the style sheets: a script waits for those above it.) -->
+  <!-- start --><link rel="preload" as="fetch" crossorigin id="start-films" href="data/start.json?v=0a0e4aed7e22" data-daily="data/daily.json?v=418af0d8f732"><!-- /start -->
+  <script>
+    // Somebody follows a link to a game or a list: what that screen needs besides the app comes along from the start.
+    (function (m) {
+      if (!m) return;
+      function add(rel, href) {
+        var l = document.createElement("link");
+        l.rel = rel;
+        if (rel === "preload") { l.as = "fetch"; l.crossOrigin = "anonymous"; }
+        l.href = href;
+        document.head.appendChild(l);
+      }
+      add("modulepreload", "js/views/" + (m[1] === "card" ? "top" : m[1]) + ".js");
+      add("modulepreload", "js/share.js");
+      if (m[1] === "daily") add("preload", document.getElementById("start-films").getAttribute("data-daily"));
+    })(/^#\/(daily|night|top|card)\b/.exec(location.hash));
+  </script>
   <!-- Fonts are served from this site (fonts/fonts.css); those the first screen needs are fetched early. -->
   <link rel="preload" href="fonts/poppins-400-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/poppins-600-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -41,7 +59,6 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="title-poster.css">
   <!-- Every script the app starts with, so that none waits for another to ask for it. -->
-  <!-- start --><link rel="preload" as="fetch" crossorigin id="start-films" href="data/start.json?v=4b5d75efab79"><!-- /start -->
   <link rel="modulepreload" href="js/app.js">
   <link rel="modulepreload" href="js/util.js">
   <link rel="modulepreload" href="js/films.js">
@@ -60,6 +77,8 @@
   <link rel="modulepreload" href="js/rank-flow.js">
   <link rel="modulepreload" href="js/matcher.js">
   <link rel="modulepreload" href="js/offline.js">
+  <link rel="modulepreload" href="js/play.js">
+  <link rel="modulepreload" href="js/play-strip.js">
   <link rel="modulepreload" href="js/api/index.js">
   <link rel="modulepreload" href="js/views/account.js">
   <link rel="modulepreload" href="js/views/discover.js">

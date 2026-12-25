@@ -21,7 +21,11 @@ The app lives in [`docs/`](docs/). It's plain HTML, CSS and JavaScript modules w
 - **To rank**, films you've watched and listed but not ranked yet.
 - **Want to watch**, your watchlist.
 - **Recs for you**, films friends sent you with a message.
-- **Share your top 10.**
+- **Share your top 10, or your year in film,** as a picture for a story or a chat. The link with it opens without an account.
+
+**Play** (no account needed)
+- **Daily Five:** five pairs of films a day, the same for everyone, with a theme for each weekday and a streak. Send a friend the link and see where you agree.
+- **Movie night:** ten films, swipe yes or no, and send the link on. It carries everyone's votes and shows what you all want to watch.
 
 **Social**
 - **Feed** of what the people you follow rank and save, with likes, comments, and one-tap save to your watchlist. Following and Everyone tabs.
@@ -109,9 +113,11 @@ docs/
   js/title-poster.js  draws a poster for a film without artwork
   js/rank-flow.js     the ranking flow, "rank all" queue and quick-add search
   js/matcher.js       turns typed movie lists into films (local matching + AI in live mode)
+  js/play.js          Daily Five, movie night, share cards: what their links look like and what the browser remembers
+  js/share.js         sends a link; js/card.js draws a share card; js/play-strip.js leads to all three
   js/variety.js       keeps suggestion rows fresh between visits
   js/film-sheet.js    film page, watch details, recommend, share
-  js/views/           feed, discover/search, lists, profile, social, account
+  js/views/           feed, discover/search, lists, profile, social, account; daily, night and top (fetched when opened)
   js/core.js          shared Firebase module (sign-in, shared username, Firestore, functions); copied unchanged from the backend repo
   js/api/index.js     picks the data layer and documents the contract both follow
   js/api/demo.js      demo data layer (browser storage + sample community)
@@ -132,6 +138,7 @@ npm run e2e:torank                            # To rank: paste a list, review, a
 npm run e2e:catalogue                         # the big catalogue: search, saved films, pictures with and without ads, hostile data, missing files
 npm run e2e:load                              # opening at once on a second visit, without a connection, after a change to the site; long lists; thumbs
 npm run e2e:phone                             # the Back button, coming back to where you were, films that can't be loaded
+npm run e2e:play                              # Daily Five, movie night and share cards: played by several people who only have each other's links
 npm run site                                  # links, sitemaps, structured data, film files, ads on and off again (no browser)
 npm run unit                                  # the merging and keeping of saves (no browser)
 npm run e2e:live                              # two people using live mode against the Firebase emulators
@@ -149,9 +156,14 @@ The list pages (`docs/lists`) and guides (`docs/guides`) are built; edit the tex
 - `tools/list_edits.py`: films whose genre is wrong in the film data, and wrong running times
 - `tools/guides/*.html`: the guides. Numbers in them were counted in December 2026; count again before changing the date
 
+## The Daily Five and the pages behind links
+
+- `tools/build_daily.py`: the films of the Daily Five, a year of days (`docs/data/daily.json`). Links that friends sent name a day, so building it again changes what an old link shows
+- `tools/build_links.py` and `tests/link_pictures.cjs`: `daily.html`, `night.html` and `top.html`, which give a link its title and picture in a chat, and those pictures
+
 ## The film database
 
-About 433,000 films. A film's id is its position in the catalogue, and rankings are saved by that id, so **ids never change and films are only ever added at the end**. `tools/film_ids.txt` keeps the Wikidata item of every id. The first 43,000 (the "core") are in `docs/data/index.json`. The site opens with the 1,000 best known of them (`docs/data/start.json`, 44 KB) and downloads the core once the first screen stands; the others are in small files that are fetched when a search, a list or a link needs them. [`tools/build_catalogue.py`](tools/build_catalogue.py) explains every file.
+About 433,000 films. A film's id is its position in the catalogue, and rankings are saved by that id, so **ids never change and films are only ever added at the end**. `tools/film_ids.txt` keeps the Wikidata item of every id. The first 43,000 (the "core") are in `docs/data/index.json`. The site opens with the 1,000 best known of them and those of the Daily Five (`docs/data/start.json`, 50 KB) and downloads the core once the first screen stands; the others are in small files that are fetched when a search, a list or a link needs them. [`tools/build_catalogue.py`](tools/build_catalogue.py) explains every file.
 
 To add the films that Wikidata has gained since the last time (once or twice a year is plenty):
 

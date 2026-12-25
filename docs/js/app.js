@@ -7,10 +7,11 @@ import { fillMissingPosters, refreshMarks, avatarHTML, closeModal, modalOpen, co
 import { openFilm, openWaiting, closeFilm, refreshFilm, refreshFilmPoster, recommendDialog, shareFilm, sheetFilmId } from "./film-sheet.js";
 import { startRank, startQueue, cancelRank, flowActive, flowAction, flowKey, quickAdd, quickPick, requireMe, requireKeep, setFlowDoneHandler } from "./rank-flow.js";
 import { keepOffline } from "./offline.js";
+import { refreshStrip } from "./play-strip.js";
 import { runMatch, addReviewed, clearReview } from "./views/torank.js";
 import { renderFeed, feedMore, toggleLike, toggleComments, deleteComment, followBtnHTML } from "./views/feed.js";
 import { renderDiscover, renderDiscoverFrame, renderSearch, fillSearch, moreResults, refreshQuick, shuffleQuick } from "./views/discover.js";
-import { renderLists, shareList } from "./views/lists.js";
+import { renderLists } from "./views/lists.js";
 import { renderProfile, showFollows, shareProfile } from "./views/profile.js";
 import { renderLeaderboard, renderNotifications, renderPeople, renderTogether } from "./views/social.js";
 import { signInWithGoogle, shuffleOnboarding, renderWelcome, fillWelcomeStage, renderJoin, renderOnboarding, onboardingNext, onboardingDone, renderSettings, exportData, deleteAccount, forgotPassword, needsOnboarding } from "./views/account.js";
@@ -18,6 +19,15 @@ import { signInWithGoogle, shuffleOnboarding, renderWelcome, fillWelcomeStage, r
 const view = () => $("#view");
 
 // ---------------- Router ----------------
+// Screens that most visits don't need are fetched when they are opened. A visitor who follows a link to one sees its
+// frame first; the films it shows come in their own small files.
+let halfLoaded = false;        // a screen's script couldn't be fetched. Safari asks for it again only after a reload.
+const later = (load, name, nav, frame) => ({
+  nav, light: () => true,
+  render: async (v, a) => { const m = await load().catch(() => { halfLoaded = true; throw Object.assign(new Error("This page couldn't be loaded"), { code: "unavailable" }); }); return m[name](v, a); },
+  early: (v) => { v.innerHTML = `<div class="play"><div class="play-head"><h1>${frame}</h1><p>&nbsp;</p></div>${spinnerHTML()}</div>`; load().then((m) => m.loadDaily?.()).catch(() => {}); },
+  films: () => draw(current, true),
+});
 // `early`: how a signed-out visitor's screen is drawn before the first films are here; `films`: what is left to do once
 // they are. `light`: the best-known films will do; the other screens wait until all of the core is here (films.js).
 const ROUTES = {
@@ -31,6 +41,10 @@ const ROUTES = {
   together: { auth: true, nav: "discover", render: (v) => renderTogether(v) },
   settings: { auth: true, nav: "profile", render: (v) => renderSettings(v) },
   onboarding: { auth: true, nav: "", render: (v) => renderOnboarding(v) },
+  daily: later(() => import("./views/daily.js"), "renderDaily", "discover", "Daily Five"),
+  night: later(() => import("./views/night.js"), "renderNight", "discover", "Movie night"),
+  top: later(() => import("./views/top.js"), "renderTop", "discover", "A friend's list"),
+  card: { ...later(() => import("./views/top.js"), "renderCard", "lists", "Share your films"), light: () => false },
   welcome: { guest: true, nav: "", light: () => true, render: (v) => renderWelcome(v), early: (v) => renderWelcome(v), films: () => fillWelcomeStage() },
   join: { nav: "", light: () => true, render: (v) => renderJoin(v) },
   trouble: { nav: "", light: () => true, render: (v) => { v.innerHTML = problemHTML({ code: "unavailable" }, { title: "Your account can't be reached right now", text: "Nothing is lost: your lists are in your account. You can search and browse films in the meantime.", extra: `<a class="btn" href="#/discover">Browse films</a>` }); } },
@@ -343,12 +357,13 @@ function softRefresh() {
   const n = current?.name;
   if (!S.me) renderShell(ROUTES[n]?.nav);      // "My films" appears with a visitor's first save
   if (n === "discover") {
+    refreshStrip();
     refreshQuick();
     const gone = new Set([...rankedIds(), ...S.skip]);
     refreshMarks(view());
     document.querySelectorAll("#view .rail .card .hit").forEach((b) => { if (gone.has(Number(b.dataset.film))) b.closest(".card").remove(); });
   } else if (n === "search") refreshMarks(view());
-  else if (["lists", "onboarding", "together"].includes(n) || (n === "u" && current.args[0] === S.me?.username)) rerender();
+  else if (["lists", "onboarding", "together", "top", "card"].includes(n) || (n === "u" && current.args[0] === S.me?.username)) rerender();
   refreshFilm();
 }
 setFlowDoneHandler(() => {
@@ -403,7 +418,6 @@ async function act(name, el) {
     case "reload": return location.reload();
     case "recommend": if (requireMe()) recommendDialog(id); return;
     case "share-film": return shareFilm(id);
-    case "share-list": return shareList();
     case "share-profile": return shareProfile(el.dataset.username);
     case "like": if (requireMe()) toggleLike(el); return;
     case "comments": return toggleComments(el);
@@ -499,7 +513,7 @@ async function act(name, el) {
 async function tryAgain() {
   const loaded = await (booted && !allFilmsHere() ? loadFilms() : loadStart()).then(() => true, () => false);
   if (!loaded) return toast(navigator.onLine === false ? "Still no connection" : "Still can't be loaded. Try again in a minute.");
-  if (!booted) return location.reload();
+  if (!booted || halfLoaded) return location.reload();
   if (S.trouble && !api.uid) await api.retry?.().catch(() => {});
   if (S.me || api.uid) await Promise.all([flush(), refreshSession()]);
   if (S.stale || S.trouble || saveStatus().failing) toast(navigator.onLine === false ? "Still no connection" : "Still can't be reached. Movi keeps trying.");

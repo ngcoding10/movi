@@ -356,5 +356,11 @@ export function titlePosterHTML(film, { picture = "" } = {}) {
     + `<div><b dir="auto">${lettering}</b><small>${Number(film.year) || ""}</small></div><u>${esc(initials(title))}</u></div>`;
 }
 
+/** The same poster in parts, for a canvas (card.js): the ground, the colour of the lettering, and the drawing. */
+export function posterParts(film) {
+  const { picture, colours, r } = posterStyle(film);
+  return { ground: colours[0], ink: colours[4], svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 190" width="800" height="760" preserveAspectRatio="none">${PICTURES[picture](colours, r)}</svg>` };
+}
+
 /** The ground colour alone, for the moment before it is known whether the film has artwork. */
 export const posterGround = (film) => posterStyle(film).colours[0];

@@ -156,15 +156,15 @@ const coreFile = (n) => keepFile(files, `film/${n}`, () => dataFile(`film/${n}.j
 const fileOf = (id) => (id < SIZE.core ? coreFile(Math.floor(id / SIZE.shard)) : moreFile(Math.floor((id - SIZE.core) / SIZE.more)));
 
 /**
- * Makes sure these films are here. Never fails and never waits long: whatever can't be had stays `missing`,
+ * Makes sure these films are here (up to `few` of them without fetching all of the core). Never fails and never waits long: whatever can't be had stays `missing`,
  * and a "movi:films" event says when it turns up after all.
  */
-export async function ensureFilms(ids) {
+export async function ensureFilms(ids, few = 2) {
   try { await loadStart(); } catch { return; }
   const missing = () => ids.filter((id) => isFilmId(id) && film(id).missing);
   let wanted = missing();
-  // One film has a small file of its own; for a whole list the core is quicker.
-  if (!whole && wanted.filter((id) => id < SIZE.core).length > 2) { await loadFilms().catch(() => {}); wanted = missing(); }
+  // A film has a small file of its own; for a whole list the core is quicker.
+  if (!whole && wanted.filter((id) => id < SIZE.core).length > few) { await loadFilms().catch(() => {}); wanted = missing(); }
   if (!wanted.length) return;
   let late = false;
   const one = new Map(wanted.map((id) => [id < SIZE.core ? `c${Math.floor(id / SIZE.shard)}` : `m${Math.floor((id - SIZE.core) / SIZE.more)}`, id]));
