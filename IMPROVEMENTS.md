@@ -33,6 +33,7 @@ code against the Firebase emulators. Speeds are for a mid-range phone (processor
 | 25 | **Long names and 320 px:** the two buttons of Movie night and the share card stuck out, long names ran into the numbers on the leaderboard, and a name that starts with an emoji showed "�". | | fixed, with tests that use such names |
 | 26 | **Safari deletes what a visitor kept.** After seven days of using Safari without a visit to Movi ([WebKit](https://webkit.org/tracking-prevention/)), the list of somebody without an account is gone. | | fixed as far as a site can: a link that holds the whole list, ranking, watchlist, notes and dates (`#/keep`, `js/listlink.js`). Nothing is on a server; opening it shows what it holds, and one tap adds what is missing |
 | 27 | **My films opened Discover** after a reload, or when coming back to it, for visitors without an account. | 4 of 4 tries on the live site | fixed, with a test |
+| 28 | **Compare showed a film under both "You agree on" and "You disagree on".** The first list was the 8 closest films, however far apart: with 8 or fewer in common, that is all of them. | 6 of the 9 demo profiles | fixed: 1.5 points apart or more is a disagreement, anything closer an agreement, with a test of every pair of scores |
 
 ## What was added to bring people back, and to be shared
 

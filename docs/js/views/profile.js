@@ -1,6 +1,6 @@
 import { $, esc, ICON, toast, copyText } from "../util.js";
 import { film, ensureFilms } from "../films.js";
-import { rowsWithScores, tasteMatch, tasteStats, archetype, streaks, goalProgress, badges } from "../model.js";
+import { rowsWithScores, tasteMatch, agreeOrNot, tasteStats, archetype, streaks, goalProgress, badges } from "../model.js";
 import { api } from "../api/index.js";
 import { S, myRows } from "../state.js";
 import { avatarHTML, cardHTML, emptyHTML, spinnerHTML, sectionHTML, scoreHTML, posterHTML, railHTML, userRowHTML, openModal, demoTag, drawInParts, goal, yearText } from "../ui.js";
@@ -128,18 +128,18 @@ function compareHTML(rows, p, match) {
   const theirLoved = rows.filter((r) => r.bucket === "loved" && !mine.has(r.film_id)).sort((a, b) => a.overall - b.overall).slice(0, 16).map((r) => film(r.film_id));
   const name = esc(p.display_name || p.username);
   const row = (c) => {
-    const f = film(c.id);
-    const d = Math.abs(c.them - c.me);
+    const f = film(c.id), d = c.d;
     return `<button class="crow" data-film="${f.id}">${posterHTML(f, "s")}<span class="t">${esc(f.title)}<small>${yearText(f)}</small></span><span class="cs"><small>${name}</small>${scoreHTML(c.them)}</span><span class="cs"><small>You</small>${scoreHTML(c.me)}</span><span class="cd ${d < 1 ? "agree" : d > 3 ? "clash" : ""}">${d < 1 ? "Agree" : `±${d.toFixed(1)}`}</span></button>`;
   };
-  const agree = [...common].sort((a, b) => Math.abs(a.them - a.me) - Math.abs(b.them - b.me)).slice(0, 8);
-  const clash = [...common].sort((a, b) => Math.abs(b.them - b.me) - Math.abs(a.them - a.me)).filter((c) => Math.abs(c.them - c.me) >= 1.5).slice(0, 8);
+  const { agree, clash } = agreeOrNot(common);
+  const rowsHTML = (title, list) => (list.length ? sectionHTML(title, "", `<div class="crows">${list.slice(0, 8).map(row).join("")}</div>`) : "");
   return `
     <div class="compare-hero"><div>${avatarHTML(S.me, 56)}<b>You</b></div><div class="big-match">${match?.pct != null ? `${match.pct}%` : "–"}<small>taste match</small></div><div>${avatarHTML(p, 56)}<b>${name}</b></div></div>
     <p class="muted center-t">${common.length} film${common.length === 1 ? "" : "s"} you've both ranked</p>
     ${theirLoved.length ? sectionHTML(`${name} loved, you haven't ranked`, "", railHTML(theirLoved)) : ""}
-    ${common.length ? sectionHTML("You agree on", "", `<div class="crows">${agree.map(row).join("")}</div>`) : emptyHTML({ title: "Nothing in common yet", text: "Rank some of the same films to compare." })}
-    ${clash.length ? sectionHTML("You disagree on", "", `<div class="crows">${clash.map(row).join("")}</div>`) : ""}`;
+    ${common.length ? "" : emptyHTML({ title: "Nothing in common yet", text: "Rank some of the same films to compare." })}
+    ${rowsHTML("You agree on", agree)}
+    ${rowsHTML("You disagree on", clash)}`;
 }
 
 export async function showFollows(uid, kind) {

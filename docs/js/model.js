@@ -36,6 +36,14 @@ export function rowsWithScores(rows) {
   return out;
 }
 
+// Scores this far apart are a disagreement.
+const APART = 1.5;
+/** Films both ranked ({id, them, me}), as agreements, closest first, and disagreements, furthest first. None is in both. */
+export function agreeOrNot(common) {
+  const all = common.map((c) => ({ ...c, d: Math.round(Math.abs(c.them - c.me) * 10) / 10 }));
+  return { agree: all.filter((c) => c.d < APART).sort((a, b) => a.d - b.d), clash: all.filter((c) => c.d >= APART).sort((a, b) => b.d - a.d) };
+}
+
 export function tasteMatch(rowsA, rowsB) {
   const a = new Map(rowsA.map((r) => [r.film_id, Number(r.score)]));
   const common = [];

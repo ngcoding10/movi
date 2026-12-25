@@ -131,6 +131,23 @@ const log = (...a) => console.log(...a);
     await page.waitForSelector('.phead');
     await page.waitForSelector('.compare-hero');
   });
+  await step('compare: with few films in common, none is under both "agree" and "disagree"', async () => {
+    const seen = await page.evaluate(async () => {
+      const { S } = await import('./js/state.js');
+      const out = [];
+      for (const u of Object.values(JSON.parse(localStorage.getItem('movi.demo.world.v1')).users).map((x) => x.profile).filter((x) => x.id !== S.me.id)) {
+        location.hash = `#/u/${u.username}/compare`;
+        for (const end = Date.now() + 8000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) if (document.querySelector('.compare-hero') && document.querySelector('.phead')?.textContent.includes(`@${u.username}`)) break;
+        const part = (title) => [...([...document.querySelectorAll('#view section')].find((s) => s.querySelector('h2')?.textContent === title)?.querySelectorAll('.crow') || [])].map((e) => e.dataset.film);
+        const agree = part('You agree on'), clash = part('You disagree on');
+        out.push({ who: u.username, shared: Number.parseInt(document.querySelector('.compare-hero + p').textContent), rows: agree.length + clash.length, both: agree.filter((id) => clash.includes(id)) });
+      }
+      return out;
+    });
+    if (seen.length < 3 || !seen.some((x) => x.rows)) throw new Error('nothing compared: ' + JSON.stringify(seen));
+    const wrong = seen.filter((x) => x.both.length || (x.shared <= 8 && x.rows !== x.shared));
+    if (wrong.length) throw new Error(JSON.stringify(wrong));
+  });
   await shot('12-compare', true);
   await step('every profile is public: rankings show without following, follow is immediate', async () => {
     await page.goto(BASE + '#/u/jules.indie');

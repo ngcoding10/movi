@@ -255,3 +255,18 @@ test("the link in what somebody pasted", () => {
   assert.equal(linkIn("My films on Movi. This link brings them back:\nhttps://ngcoding10.github.io/movi/#/keep/1.c.X.X.X.X.4b0.X.1 \nSent from my phone"), "1.c.X.X.X.X.4b0.X.1");
   assert.deepEqual([linkIn("heat, alien"), linkIn(""), linkIn(null)], [null, null, null]);
 });
+
+// ---------- Two people's scores side by side ----------
+globalThis.window ??= globalThis;
+const { agreeOrNot } = await import("../docs/js/model.js");
+test("a film both ranked is something they agree on or not, never both", () => {
+  const pair = (id, them, me) => ({ id, them, me });
+  const { agree, clash } = agreeOrNot([pair(1, 9.2, 3.1), pair(2, 8, 8), pair(3, 6.5, 8), pair(4, 7.9, 6.5), pair(5, 0, 10), pair(6, 6.4, 7.9)]);
+  assert.deepEqual([agree.map((c) => c.id), clash.map((c) => c.id)], [[2, 4], [5, 1, 3, 6]], "closest first, furthest first");
+  for (let me = 0; me <= 100; me++) for (let them = 0; them <= 100; them++) {
+    const r = agreeOrNot([pair(7, them / 10, me / 10)]);
+    assert.equal(r.agree.length + r.clash.length, 1, `${them / 10} and ${me / 10}`);
+    assert.equal(r.clash.length, Math.abs(them - me) >= 15 ? 1 : 0, `${them / 10} and ${me / 10}`);
+  }
+  assert.deepEqual(agreeOrNot([]), { agree: [], clash: [] });
+});
