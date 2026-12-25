@@ -12,6 +12,7 @@ export const needsOnboarding = () => { try { return !localStorage.getItem(onboar
 const finishOnboarding = () => { try { localStorage.setItem(onboardKey(), "1"); } catch {} };
 
 let authTab = "signup";
+let emailOpen = false;       // "Sign in with email" was tapped
 
 // Google's multicolor "G", as Google's sign-in branding guidelines ask for on Google sign-in buttons.
 const GOOGLE_G = `<svg class="g-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.2 0-11.5-4.1-13.4-9.8l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>`;
@@ -83,8 +84,7 @@ export function renderJoin(view) {
       await api.join({ username: name, displayName: shown });
       await enterApp();
     } catch (ex) {
-      // (The project can have email accounts switched off; then only Google works.)
-      err.textContent = ex.code === "auth/operation-not-allowed" ? "Email accounts are off right now. Use Continue with Google above instead." : ex.message;
+      err.textContent = authProblem(ex);
       btn.disabled = false;
     }
   });
@@ -210,11 +210,17 @@ document.addEventListener("click", (e) => {
 function showAuthForm() {
   const box = $("#join");
   box?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
-  setTimeout(() => $("#auth-form")?.querySelector("input")?.focus({ preventScroll: true }), 350);
+  setTimeout(() => ($("#auth-form input") || $(".auth [data-act=google]"))?.focus({ preventScroll: true }), 350);
 }
+// (The project can have email accounts switched off; then only Google works.)
+const authProblem = (e) => (e.code === "auth/operation-not-allowed" ? "Email accounts are off right now. Use Continue with Google instead." : e.message);
 
 export function renderWelcome(view) {
+  // Accounts are made with Google. The email form is only for signing in to an account that has a password already;
+  // demo mode, which has no Google and keeps everything in this browser, has a form for both.
   const demo = api.mode === "demo";
+  const google = api.supportsGoogle;
+  const making = !google && authTab === "signup";
   // Tapped on the first screen, before this form was here (see the script at the top of index.html's body).
   const wanted = window.moviWantsForm;
   window.moviWantsForm = null;
@@ -236,9 +242,11 @@ export function renderWelcome(view) {
         </ul>
       </div>
       <div class="auth">
-        ${api.supportsGoogle ? `<button class="btn google block" data-act="google">${GOOGLE_G} Continue with Google</button><div class="or"><span>or use email</span></div>` : ""}
-        <div class="seg" role="tablist"><button role="tab" aria-selected="${authTab === "signup"}" class="${authTab === "signup" ? "on" : ""}" data-atab="signup">Create account</button><button role="tab" aria-selected="${authTab === "signin"}" class="${authTab === "signin" ? "on" : ""}" data-atab="signin">Sign in</button></div>
-        ${authTab === "signup" ? `
+        ${google ? `<button class="btn google block" data-act="google">${GOOGLE_G} Continue with Google</button>
+        <p class="muted small center-t auth-note">New here? This makes your account. Been here before? It signs you in.</p>
+        ${emailOpen ? `<div class="or"><span>or sign in with email</span></div>` : `<button type="button" class="linkish small center-t" id="email-open">Sign in with email</button>`}`
+        : `<div class="seg" role="tablist"><button role="tab" aria-selected="${making}" class="${making ? "on" : ""}" data-atab="signup">Create account</button><button role="tab" aria-selected="${!making}" class="${making ? "" : "on"}" data-atab="signin">Sign in</button></div>`}
+        ${making ? `
         <form id="auth-form" novalidate>
           <label>Your name<input name="display_name" maxlength="40" autocomplete="name" required placeholder="Alex Kim"></label>
           <label>Username<span class="field"><span class="at">@</span><input name="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" autocomplete="username" required placeholder="alexwatches" pattern="[a-z0-9_.]{3,20}"></span><small id="u-hint" class="hint">3–20 characters: lowercase letters, numbers, _ and .</small></label>
@@ -246,7 +254,7 @@ export function renderWelcome(view) {
           <label>Password<input name="password" type="password" autocomplete="new-password" minlength="6" required placeholder="At least 6 characters"></label>
           <p class="form-err" id="auth-err" role="alert"></p>
           <button class="btn primary block" id="auth-go">Create account</button>
-        </form>` : `
+        </form>` : google && !emailOpen ? "" : `
         <form id="auth-form" novalidate>
           <label>Email<input name="email" type="email" autocomplete="email" required></label>
           <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
@@ -263,7 +271,9 @@ export function renderWelcome(view) {
     </div>`;
   bindWelcomeStage(view);
   view.querySelectorAll("[data-atab]").forEach((b) => b.addEventListener("click", () => { authTab = b.dataset.atab; renderWelcome(view); }));
+  $("#email-open")?.addEventListener("click", () => { emailOpen = true; authTab = "signin"; renderWelcome(view); $("#auth-form [name=email]").focus(); });
   const form = $("#auth-form");
+  if (!form) return;
   const err = $("#auth-err");
   const u = form.username;
   if (u) {
@@ -278,7 +288,7 @@ export function renderWelcome(view) {
     e.preventDefault();
     err.textContent = "";
     const fd = Object.fromEntries(new FormData(form));
-    if (authTab === "signup") {
+    if (making) {
       if (!fd.display_name.trim()) return (err.textContent = "Enter your name");
       if (!/^[a-z0-9_.]{3,20}$/.test(fd.username)) return (err.textContent = "Pick a username with 3–20 lowercase letters, numbers, _ or .");
       if (!/^\S+@\S+\.\S+$/.test(fd.email)) return (err.textContent = "Enter a valid email");
@@ -286,9 +296,9 @@ export function renderWelcome(view) {
     } else if (!fd.email || !fd.password) return (err.textContent = "Enter your email and password");
     const btn = $("#auth-go");
     btn.disabled = true;
-    btn.textContent = authTab === "signup" ? "Creating account…" : "Signing in…";
+    btn.textContent = making ? "Creating account…" : "Signing in…";
     try {
-      if (authTab === "signup") {
+      if (making) {
         // Checked before the sign-in is created, so a taken name never leaves a half-made account.
         if ((await api.usernameAvailable(fd.username)) === false) throw new Error("That username is taken");
         await api.signUp({ email: fd.email, password: fd.password, username: fd.username, displayName: fd.display_name.trim() });
@@ -297,10 +307,9 @@ export function renderWelcome(view) {
       }
       await enterApp();
     } catch (ex) {
-      // (The project can have email accounts switched off; then only Google works.)
-      err.textContent = ex.code === "auth/operation-not-allowed" ? "Email accounts are off right now. Use Continue with Google above instead." : ex.message;
+      err.textContent = authProblem(ex);
       btn.disabled = false;
-      btn.textContent = authTab === "signup" ? "Create account" : "Sign in";
+      btn.textContent = making ? "Create account" : "Sign in";
     }
   });
 }
@@ -311,7 +320,7 @@ export async function forgotPassword() {
   try {
     await api.resetPassword(email);
     toast("If that email has an account, a reset link is on its way");
-  } catch (e) { toast(e.message); }
+  } catch (e) { toast(authProblem(e)); }
 }
 
 // ---------- Onboarding ----------

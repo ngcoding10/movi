@@ -48,7 +48,7 @@ The app lives in [`docs/`](docs/). It's plain HTML, CSS and JavaScript modules w
 - **Search** every film by title, original title or year, with genre and decade filters, and search people. The 43,000 best-known films answer at once and forgive typos; matches from the rest follow a moment later.
 
 **Account**
-- Sign up with email or **Continue with Google** (live mode), password reset by email (live mode), and onboarding: rank 3 films (or paste a list), then follow people.
+- **Continue with Google** makes an account or signs in (live mode); an account that already has a password signs in with the small email link. Demo mode has a form instead. Then onboarding: rank 3 films (or paste a list), then follow people.
 - Settings for name, username, bio, avatar color and yearly goal. Change your password, export your data, or delete your Movi data.
 
 ## Run it locally

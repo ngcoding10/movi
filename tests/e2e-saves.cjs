@@ -3,11 +3,14 @@
 //
 //   1. in the backend repo: npx firebase emulators:start --project demo-apps      (needs Java 21)
 //   2. python3 -m http.server 8765     (in docs/)
-//   3. cd tests && npm install && node e2e-saves.cjs
+//   3. cd tests && npm install && node e2e-saves.cjs       (MOVI_SIZE=computer for a computer's screen instead of a phone's)
 const { chromium, devices } = require('playwright');
 const BASE = process.env.MOVI_URL || 'http://localhost:8765/';
 const T = Date.now().toString(36);
 const { defaultBrowserType, ...iphone } = devices['iPhone 13'];
+const computer = process.env.MOVI_SIZE === 'computer';
+const DEVICE = computer ? { viewport: { width: 1280, height: 900 } } : { ...iphone, deviceScaleFactor: 1 };
+const ADD = computer ? '.topbar [data-act=quick-add]' : '.tab-add', LISTS = computer ? '#topnav [data-nav=lists]' : '.tabbar [data-nav=lists]';
 const DB = /(127\.0\.0\.1|localhost):8080/;
 const bad = [];
 const ok = (yes, what, more = '') => { console.log(`${yes ? 'ok  ' : 'BAD '} ${what} ${yes ? '' : more}`); if (!yes) bad.push(what); };
@@ -16,7 +19,7 @@ const ok = (yes, what, more = '') => { console.log(`${yes ? 'ok  ' : 'BAD '} ${w
   const browser = await chromium.launch();
   const errors = [];
   const phone = async () => {
-    const ctx = await browser.newContext({ ...iphone, deviceScaleFactor: 1 });
+    const ctx = await browser.newContext(DEVICE);
     await ctx.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: 'window.MOVI_CONFIG={firebase:null,appCheckSiteKey:null};' }));
     // Nothing outside this computer is needed.
     await ctx.route(/image\.tmdb\.org|wikimedia\.org|wikipedia\.org|googletagmanager/, (r) => r.abort());
@@ -35,33 +38,43 @@ const ok = (yes, what, more = '') => { console.log(`${yes ? 'ok  ' : 'BAD '} ${w
     return { ranked: rankedIds().map((id) => film(id).title), scores: rankedIds().map((id) => scoreOf(id).score), watch: S.watch.map((w) => film(w.film_id).title), notes: Object.fromEntries([...S.entries.values()].filter((e) => e.note).map((e) => [film(e.film_id).title, e.note])) };
   });
   // What the database holds, asked by a browser that knows nothing yet.
-  const account = async (email) => {
+  const account = async (email, how = signIn) => {
     const ctx = await phone();
     const page = await open(ctx);
-    await signIn(page, email);
+    await how(page, email);
     const got = await mine(page);
     await ctx.close();
     return got;
   };
   const signIn = async (page, email) => {
-    await page.click('.welcome:not(.boot) [data-atab=signin]');
+    await page.click('.welcome:not(.boot) #email-open');
     await page.fill('#auth-form [name=email]', email);
     await page.fill('#auth-form [name=password]', 'secret123');
     await page.click('#auth-go');
     await page.waitForFunction(() => document.querySelector('.tab-add'));
     await member(page);
   };
-  const signUp = async (page, name) => {
-    await page.waitForSelector('.welcome:not(.boot) [name=email]');
-    for (const [k, v] of [['display_name', name], ['username', name], ['email', `${name}@test.dev`], ['password', 'secret123']]) await page.fill(`#auth-form [name=${k}]`, v);
-    await page.click('#auth-go');
+  // An account with a password, from when Movi had a form to make one. It must go on working.
+  const oldAccount = async (page, name) => {
+    await page.waitForSelector('.welcome:not(.boot) [data-act=google]');
+    await page.evaluate(async (n) => (await import('./js/api/index.js')).api.signUp({ email: `${n}@test.dev`, password: 'secret123', username: n, displayName: n }), name);
+    await page.reload();
+    await member(page);
+  };
+  // "Continue with Google", without Google's window.
+  const withGoogle = async (page, email) => {
+    await page.waitForSelector('.welcome:not(.boot) [data-act=google]');
+    await page.evaluate((e) => window.__emuSignIn(e, e.split('@')[0]), email);
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('#join-go, .tab-add'));
+    if (await page.locator('#join-go').count()) await page.click('#join-go');
     await member(page);
   };
   /** Ranks a film as "loved", always as the best one, through the screen a person uses. */
   const rank = async (page, title, { note = '', done = true } = {}) => {
     await page.evaluate(() => { if (document.body.dataset.route === 'onboarding') location.hash = '#/discover'; });
-    await page.waitForSelector('.tab-add');
-    await page.click('.tab-add');
+    await page.waitForSelector(ADD);
+    await page.click(ADD);
     await page.fill('#qa', title);
     await page.waitForFunction((t) => document.querySelector('.qa-row b')?.textContent === t, title);
     await page.click('.qa-row');
@@ -87,7 +100,7 @@ const ok = (yes, what, more = '') => { console.log(`${yes ? 'ok  ' : 'BAD '} ${w
   const ann = `ann${T}`, mail = `${ann}@test.dev`;
   const one = await phone(), two = await phone();
   let p1 = await open(one);
-  await signUp(p1, ann);
+  await oldAccount(p1, ann);
   await rank(p1, 'Inception');
   await rank(p1, 'Toy Story', { note: 'first note' });
   await sent(p1);
@@ -130,12 +143,12 @@ const ok = (yes, what, more = '') => { console.log(`${yes ? 'ok  ' : 'BAD '} ${w
   await rank(p1, 'Jaws', { note: 'typed offline', done: false });
   ok(await p1.isVisible('.big-score'), 'offline: ranking works to the end');
   await p1.waitForSelector('#sync:not([hidden])');
-  ok(/offline.*kept on this phone/i.test(await p1.textContent('#sync')), 'and a line says that it waits on this phone', await p1.textContent('#sync'));
+  ok(/offline.*kept on this (phone|computer)/i.test(await p1.textContent('#sync')), 'and a line says that it waits on this phone', await p1.textContent('#sync'));
   // the page is closed on the result screen, without "Done"
   await p1.close();
   await one.setOffline(false);
   p1 = await open(one);
-  await p1.waitForSelector('.tab-add');
+  await p1.waitForSelector(ADD);
   ok(same((await mine(p1)).ranked, ['Toy Story', 'Gladiator', 'Titanic', 'Jaws']), 'closed and opened again: everything is still there');
   ok(await sent(p1), 'back online, it is sent by itself');
   db = await account(mail);
@@ -147,10 +160,10 @@ const ok = (yes, what, more = '') => { console.log(`${yes ? 'ok  ' : 'BAD '} ${w
   await p1.close();
   p1 = await open(one);
   const t0 = Date.now();
-  await p1.waitForSelector('.tab-add');
+  await p1.waitForSelector(ADD);
   const opened = Date.now() - t0;
   ok(opened < 4000 && (await mine(p1)).ranked.length === 4, `database down: the site opens with their lists (${opened} ms)`);
-  await p1.click('.tabbar [data-nav=lists]');
+  await p1.click(LISTS);
   await p1.waitForSelector('.rowi');
   await film(p1, 'Alien');
   await p1.click('#sheet [data-act=watch]');
@@ -179,7 +192,7 @@ const ok = (yes, what, more = '') => { console.log(`${yes ? 'ok  ' : 'BAD '} ${w
   ok(/Nothing is lost/.test(text) && !/Create/.test(text), 'without a copy: a plain notice, not the sign-up page', text.slice(0, 200));
   await one.unroute(DB);
   await p1.click('#view [data-act=retry]');
-  await p1.waitForSelector('.tab-add');
+  await p1.waitForSelector(ADD);
   ok((await mine(p1)).ranked.length === 4, '"Try again" brings the lists back');
 
   // ---- two tabs
@@ -209,11 +222,11 @@ const ok = (yes, what, more = '') => { console.log(`${yes ? 'ok  ' : 'BAD '} ${w
   await p1.click('[data-act=flow-done]');
   await p1.close();
   p1 = await open(one);
-  await p1.waitForSelector('.tabbar [data-nav=lists]');
+  await p1.waitForSelector(LISTS);
   let g = await mine(p1);
   ok(g.ranked[0] === 'Titanic' && g.watch[0] === 'Vertigo', 'a visitor finds their films again after closing the site', JSON.stringify(g));
   await p1.evaluate(() => { location.hash = '#/welcome'; });
-  await p1.click('.welcome:not(.boot) [data-atab=signin]');
+  await p1.click('.welcome:not(.boot) #email-open');
   await p1.fill('#auth-form [name=email]', mail);
   await p1.fill('#auth-form [name=password]', 'secret123');
   await p1.click('#auth-go');
@@ -231,11 +244,12 @@ const ok = (yes, what, more = '') => { console.log(`${yes ? 'ok  ' : 'BAD '} ${w
   await film(p3, 'Psycho');
   await p3.click('#sheet [data-act=watch]');
   await p3.click('#sheet .statline a');
-  await signUp(p3, `bo${T}`);
+  ok(!await p3.locator('#view [name=username]').count(), 'there is no form to make an account with an email address');
+  await withGoogle(p3, `bo${T}@test.dev`);
   await p3.waitForSelector('#sheet .acts');
   ok(/Psycho/.test(await p3.textContent('#sheet h2')), 'signing up from a film leads back to that film');
   await sent(p3);
-  ok((await account(`bo${T}@test.dev`)).watch.includes('Psycho'), 'and what they saved before is in the new account');
+  ok((await account(`bo${T}@test.dev`, withGoogle)).watch.includes('Psycho'), 'and what they saved before is in the new account');
 
   ok(!errors.length, 'no errors on any page', errors.join('\n'));
   await browser.close();

@@ -1,5 +1,5 @@
 // End-to-end test of Movi's live mode against the Firebase emulators, through the real UI.
-// Alice signs up with email + password; Bob and Cara sign in "with Google" (the Auth emulator's
+// Alice has an account with an email address and a password, from when Movi had a form to make one; Bob and Cara sign in "with Google" (the Auth emulator's
 // made-up Google account, via window.__emuSignIn, which only exists in emulator mode) and go
 // through the "Join Movi" screen. Cara also "uses another app", so deleting her Movi data keeps her sign-in.
 //
@@ -91,12 +91,13 @@ const beenList = async (page) => {
   const TOP_FILM = 30000; // obscure enough not to appear in any other Discover row
   const apiCall = (page, body) => page.evaluate(`(async () => { const api = (await import('./js/api/index.js')).api; ${body} })()`);
 
-  // ───────── Alice: email sign-up ─────────
-  await step('live mode: no demo note, Google button shown', A, async () => {
+  // ───────── Alice: an account with a password ─────────
+  await step('live mode: no demo note, Google button shown, no form to sign up with email', A, async () => {
     await A.goto(EMU);
     await A.waitForSelector('.welcome:not(.boot)', { timeout: 30000 });
     expect(!(await A.$('.demo-note')), 'still in demo mode');
     expect(await A.$('[data-act="google"]'), 'no Google button');
+    expect(!(await A.$('#auth-form')) && !(await A.$('#view [name=username]')) && await A.isVisible('#email-open'), 'the email form is there without being asked for');
     expect(await A.evaluate(() => typeof window.__emuSignIn === 'function'), 'no emulator sign-in hook');
   });
   await step('guests cannot open the leaderboard or a profile', A, async () => {
@@ -106,11 +107,15 @@ const beenList = async (page) => {
     await go(A, '#/welcome');
     await A.waitForSelector('.welcome:not(.boot)');
   });
-  await step('alice signs up with email, username with a dot', A, async () => {
-    await A.fill('[name=display_name]', 'Alice Live');
-    await A.fill('[name=username]', ua);
-    await A.fill('[name=email]', mailA);
-    await A.fill('[name=password]', 'secret123');
+  await step('alice, who has an email account, signs in with the small link; username with a dot', A, async () => {
+    await apiCall(A, `await api.signUp({ email: '${mailA}', password: 'secret123', username: '${ua}', displayName: 'Alice Live' }); await api.signOut()`);
+    await A.reload();
+    await A.click('.welcome:not(.boot) #email-open');
+    expect(await A.evaluate(() => document.activeElement.name === 'email' && document.querySelectorAll('#auth-form input').length === 2), 'the link does not open the sign-in form');
+    await A.click('#auth-go');
+    expect((await A.textContent('#auth-err')).includes('Enter your email and password'), 'an empty form is sent');
+    await A.fill('#auth-form [name=email]', mailA);
+    await A.fill('#auth-form [name=password]', 'secret123');
     await A.click('#auth-go');
     await A.waitForSelector('.ob h1', { timeout: 20000 });
     await go(A, `#/u/${ua}`);
@@ -227,17 +232,13 @@ const beenList = async (page) => {
     await B.click('.empty a.btn');
     await B.waitForSelector('.welcome:not(.boot)');
   });
-  await step('sign-up form says taken / available before any account exists; a taken name creates no sign-in', B, async () => {
-    await B.fill('[name=display_name]', 'Bob Tester');
-    await B.fill('[name=username]', ua);
-    await until(async () => (await B.textContent('#u-hint')).includes('is taken'), 'hint to say taken');
-    await B.fill('[name=email]', `nobody.${T}@test.dev`);
-    await B.fill('[name=password]', 'secret123');
+  await step('an email address without an account is refused, and makes none', B, async () => {
+    await B.click('#email-open');
+    await B.fill('#auth-form [name=email]', `nobody.${T}@test.dev`);
+    await B.fill('#auth-form [name=password]', 'secret123');
     await B.click('#auth-go');
-    await until(async () => /taken/.test(await B.textContent('#auth-err')), 'taken error');
-    expect((await apiCall(B, 'return api.uid')) === null, 'a sign-in was created for a taken username');
-    await B.fill('[name=username]', ub);
-    await until(async () => (await B.textContent('#u-hint')).includes('is available'), 'hint to say available');
+    await until(async () => (await B.textContent('#auth-err')).length > 3, 'an error');
+    expect((await apiCall(B, 'return api.uid')) === null, 'a sign-in was created');
   });
   await step('bob signs in with Google (emulator): join screen, nothing created until he joins', B, async () => {
     await B.evaluate(([email]) => window.__emuSignIn(email, 'Bob Tester'), [mailB]);
@@ -424,7 +425,8 @@ const beenList = async (page) => {
     await until(async () => (await A.textContent('#toast')).includes('Password updated'), 'password update');
     await A.click('[data-act="sign-out"]');
     await A.waitForSelector('.welcome:not(.boot)');
-    await A.click('[data-atab="signin"]');
+    // (The form may still be open: they signed in with it.)
+    if (await A.isVisible('#email-open')) await A.click('#email-open');
     await A.fill('#auth-form [name=email]', mailA);
     await A.fill('#auth-form [name=password]', 'secret123');
     await A.click('#auth-go');

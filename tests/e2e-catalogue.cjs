@@ -84,24 +84,26 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
     for (const width of [390, 1280]) {
       let before;
       const v = await slow('', async (page) => {
-        await page.waitForSelector('#auth-form');
+        await page.waitForSelector('.auth [data-act=google]');
         before = await place(page);
         ok(await page.isVisible('.w-ctas .btn') && !(await page.isVisible('.reel')), `${width}: the welcome page is there without the film data`);
         ok(!page.asked.some((a) => /data\/(art|pics)/.test(a)), `${width}: and asks for no pictures yet`);
-        await page.fill('[name=display_name]', 'Typed Early');
+        ok(!await page.locator('#auth-form').count(), `${width}: accounts are made with Google, not with a form`);
+        await page.click('#email-open');
+        await page.fill('#auth-form [name=email]', 'typed@early.dev');
       }, { width });
       await v.page.waitForSelector('.w-film[data-wpick]');
       await v.page.waitForTimeout(400);
       ok(before === await place(v.page), `${width}: nothing moves when the films arrive`, `${before}\n${await place(v.page)}`);
       ok(await v.page.evaluate(() => window.shift) < 0.02, `${width}: no layout shift`, String(await v.page.evaluate(() => window.shift)));
-      ok(await v.page.inputValue('[name=display_name]') === 'Typed Early', `${width}: what was typed stays`);
+      ok(await v.page.inputValue('#auth-form [name=email]') === 'typed@early.dev', `${width}: what was typed stays`);
       await v.page.click('.w-film[data-wpick="0"]');
       ok(/goes higher/.test(await v.page.textContent('#w-said')), `${width}: the pick works`);
       ok(!v.errors.length, `${width}: no errors`, v.errors.join('\n'));
       await v.ctx.close();
     }
-    // a tap on either button of the first screen before the scripts are there opens that form once it is
-    for (const [button, tab, field] of [['.btn', 'signup', 'display_name'], ['.linkish', 'signin', 'email']]) {
+    // a tap on either button of the first screen before the scripts are there leads to the way in once it is
+    for (const [button, tab, says] of [['.btn', 'signup', 'Your list starts'], ['.linkish', 'signin', 'Welcome back']]) {
       const e = await visitor({ live: true });
       let open;
       const gate = new Promise((r) => { open = r; });
@@ -109,9 +111,9 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
       await e.page.goto(BASE, { waitUntil: 'commit' });
       await e.page.click(`.boot .w-ctas ${button}`);
       open();
-      await e.page.waitForSelector('#auth-form');
-      const there = await e.page.waitForFunction(([t, f]) => document.querySelector('[data-atab].on').dataset.atab === t && document.activeElement.name === f, [tab, field], { timeout: 5000 }).then(() => true, () => false);
-      ok(there && !e.errors.length, `an early tap on "${tab}" opens that form`, e.errors.join('\n'));
+      await e.page.waitForSelector('.auth [data-act=google]');
+      const there = await e.page.waitForFunction((t) => document.querySelector('#join-h').textContent.includes(t) && document.activeElement.dataset.act === 'google', says, { timeout: 5000 }).then(() => true, () => false);
+      ok(there && !e.errors.length, `an early tap on "${tab}" leads to the Google button`, e.errors.join('\n'));
       await e.ctx.close();
     }
     let v = await slow('#/search', async (page) => { await page.fill('#q', 'inception'); await page.focus('#q'); });
@@ -122,7 +124,7 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
     v = await slow('#/discover', async (page) => {
       ok(/Browse [\d,]+ films/.test(await page.textContent('.hero')) && await page.locator('.frame .poster').count() > 9, 'Discover shows its opening and plain cards');
       await page.click('.hero a[href="#/welcome"]');
-      await page.waitForSelector('#auth-form');
+      await page.waitForSelector('.auth [data-act=google]');
     });
     await v.page.waitForSelector('.w-film[data-wpick]');
     ok(await v.page.evaluate(() => document.body.dataset.route === 'welcome'), 'moving on to another screen before the films are there works');
