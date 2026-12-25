@@ -28,6 +28,9 @@ const ok = (yes, what, more = '') => { console.log(`${yes ? 'ok  ' : 'BAD '} ${w
   {
     const { ctx, page } = await visitor('#/discover');
     await page.waitForSelector('#quick .card .hit');
+    const showing = () => page.evaluate(() => Math.round(document.querySelector('#tabbar').getBoundingClientRect().top - document.querySelector('#quick .card').getBoundingClientRect().top));
+    const seen = await showing();
+    ok(seen >= 60, 'a new visitor sees films on the first screen of Discover', `${seen} px of them`);
     const rows = () => page.evaluate(() => [...document.querySelectorAll('#view [data-film]')].map((e) => e.dataset.film).join());
     await page.evaluate(() => scrollTo(0, 900));
     await idle(page);

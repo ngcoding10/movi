@@ -167,8 +167,12 @@ const ok = (yes, what, more = '') => { console.log(`${yes ? 'ok  ' : 'BAD '} ${w
 
   // ---- signed in, but this browser has no copy yet and the database is down: never "create an account"
   await one.route(DB, (r) => r.abort());
-  await p1.evaluate(() => localStorage.removeItem('movi.copy'));
+  // (From a page without the app, which would write its copy again.)
   await p1.close();
+  const plain = await one.newPage();
+  await plain.goto(BASE + 'about.html');
+  await plain.evaluate(() => localStorage.removeItem('movi.copy'));
+  await plain.close();
   p1 = await open(one);
   await p1.waitForSelector('#view .empty', { timeout: 45000 });
   const text = await p1.textContent('#view');

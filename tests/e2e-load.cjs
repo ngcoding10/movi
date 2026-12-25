@@ -144,6 +144,21 @@ const until = async (fn, ms = 15000) => { const end = Date.now() + ms; for (;;) 
     for (let i = 0; i < 60 && (await count()) < 1500; i++) { await page.evaluate(() => scrollTo(0, document.body.scrollHeight)); await page.waitForTimeout(120); }
     const all = await page.$$eval('#rows .rowi', (r) => r.map((x) => Number(x.dataset.film)));
     ok(all.length === 1500 && new Set(all).size === 1500 && films[all[1499]], 'and scrolling brings every one of them, once', String(all.length));
+    // A busy phone hands over several scroll signals together ("not near the end", "near the end"): the newest counts.
+    // Otherwise a list that is flicked down as soon as it opens stays at its first 60 films.
+    const busy = await page.context().newPage();
+    await busy.goto(BASE + '#/discover');
+    await busy.waitForSelector('#quick .card');
+    const drawn = await busy.evaluate(async () => {
+      const { drawInParts } = await import(new URL('js/ui.js', location.href).href);
+      let tell;
+      window.IntersectionObserver = class { constructor(fn) { tell = fn; } observe() {} unobserve() {} disconnect() {} };
+      const box = document.createElement('div'), near = (...all) => { tell(all.map((isIntersecting) => ({ isIntersecting }))); return box.querySelectorAll('p').length; };
+      drawInParts(box, Array.from({ length: 300 }, (_, i) => i), (i) => `<p>${i}</p>`);
+      return [box.querySelectorAll('p').length, near(false, true), near(true, false)];
+    });
+    ok(drawn.join() === '60,120,120', 'also when it is flicked down at once on a busy phone', drawn.join());
+    await busy.close();
     // Opening a film near the end and closing it leaves the list where it was.
     const y = await page.evaluate(() => { scrollTo(0, 60000); return scrollY; });
     await page.waitForTimeout(200);

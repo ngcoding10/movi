@@ -308,7 +308,7 @@ const beenList = async (page) => {
   await step('film page shows who ranked it, with scores', B, async () => {
     await go(B, `#/film/${aFilms[0].id}`);
     await B.waitForSelector('.panel .who', { timeout: 15000 });
-    const who = B.locator('.panel .who', { hasText: 'Alice Live' });
+    const who = B.locator(`.panel .who[href*="${T}"]`, { hasText: 'Alice Live' });      // (earlier runs leave other Alices)
     await who.waitFor();
     expect((await who.locator('.score').textContent()) === aFilms[0].score, `alice's score on the film page is ${await who.locator('.score').textContent()}, her list says ${aFilms[0].score}`);
     await B.screenshot({ path: `${SH}/b-sheet.png` });

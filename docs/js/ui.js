@@ -99,8 +99,8 @@ export function drawInParts(el, items, html, { first = 60, height = 80 } = {}) {
   const end = document.createElement("i");
   end.className = "list-end";
   el.append(end);
-  el.partly = new IntersectionObserver(([seen]) => {
-    if (!seen.isIntersecting) return;
+  el.partly = new IntersectionObserver((seen) => {
+    if (!seen.at(-1).isIntersecting) return;      // (the last word counts: a busy phone hands over several at once)
     end.insertAdjacentHTML("beforebegin", items.slice(n, n += first).map(html).join(""));
     if (n >= items.length) { el.partly.disconnect(); end.remove(); }
     else { el.partly.unobserve(end); el.partly.observe(end); }       // (still near the end? asks once more)

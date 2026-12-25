@@ -28,8 +28,8 @@ function pickGenreRails() {
 
 const SEARCH_LINK = `<a class="searchbar fake" href="#/search">${ICON.search}<span>Search films or people</span></a>`;
 const guestHero = () => `<div class="hero"><h1>Stop rating movies.<br>Start <em>ranking</em> them.</h1>
-        <p>Pick the film you liked more and Movi builds your 0–10 scores. Compare with friends and find what to watch next.</p>
-        <div class="row"><a class="btn primary" href="#/welcome">Create account</a><a class="btn" href="#/search">Browse ${filmCount().toLocaleString()} films</a><a class="btn ghost" href="lists/">Movie lists</a></div></div>`;
+        <p><span class="long-text">Pick the film you liked more and Movi builds your 0–10 scores. Compare with friends and find what to watch next.</span><span class="short-text">You pick, Movi works out the scores.</span></p>
+        <div class="row"><a class="btn primary" href="#/welcome">Create account</a><a class="btn not-phone" href="#/search">Browse ${filmCount().toLocaleString()} films</a><a class="btn ghost not-phone" href="lists/">Movie lists</a></div></div>`;
 
 /** What a visitor sees until the films are here: the same page, with plain cards where the films will be. */
 export function renderDiscoverFrame(view) {
@@ -45,8 +45,8 @@ export async function renderDiscover(view) {
   const hero = !own
     ? guestHero()
     : !me
-      ? `<div class="hero compact"><div><h1>Discover</h1><p>${[n && `${n} ranked`, S.watch.length && `${S.watch.length} saved`, S.backlog.length && `${S.backlog.length} to rank`].filter(Boolean).join(" · ")} on this ${thisDevice()}</p></div>
-          <div class="row"><a class="btn" href="#/lists">${ICON.bookmark} My films</a><a class="btn primary" href="#/welcome">Create account</a></div></div>`
+      ? `<div class="hero compact visitor"><div><h1>Discover</h1><p>${[n && `${n} ranked`, S.watch.length && `${S.watch.length} saved`, S.backlog.length && `${S.backlog.length} to rank`].filter(Boolean).join(" · ")} on this ${thisDevice()}</p></div>
+          <div class="row"><a class="btn not-phone" href="#/lists">${ICON.bookmark} My films</a><a class="btn primary" href="#/welcome">Create account</a></div></div>`
     : n === 0
       ? `<div class="hero"><h1>Let's build your list, <em>${esc(me.display_name || me.username)}</em>.</h1>
           <p>Start with films you know well. Each takes a few seconds.</p>
@@ -88,7 +88,7 @@ function drawQuick() {
   const el = $("#quick");
   if (!el) return;
   const acts = (f) => ({ acts: `<div class="acts"><button data-act="rank" data-id="${f.id}">Rank</button><button data-act="watch" data-id="${f.id}">Save</button><button data-act="skip" data-id="${f.id}" aria-label="Not interested">Skip</button></div>` });
-  el.innerHTML = `<div class="section-head"><div><h2>Seen any of these?</h2><p>Rank what you've seen, save what you haven't.</p></div>
+  el.innerHTML = `<div class="section-head"><div><h2>Seen any of these?</h2><p>Rank what you've seen, save <span class="long-text">what you haven't</span><span class="short-text">the rest</span>.</p></div>
       <button class="btn sm ghost" data-act="shuffle-quick">${ICON.repeat} Shuffle</button></div>
     <div class="grid">${quickIds.map((id) => cardHTML(film(id), acts(film(id)))).join("")}</div>`;
 }

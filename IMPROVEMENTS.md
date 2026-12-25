@@ -24,6 +24,8 @@ code against the Firebase emulators. Speeds are for a mid-range phone (processor
 | 16 | **Failures that look like loading:** "People to follow" pulses for ever, errors are shown in raw words. | | fixed |
 | 17 | **Going back to Discover** shuffles every row and jumps to the top, so the film you saw is gone. | | fixed |
 | 18 | **Creating an account with email can't work.** Email accounts are switched off in the Firebase project; only Google works. | "Firebase: Error (auth/operation-not-allowed)" after filling in the whole form | the form now says to use Google; **switching it on (or taking the form away) is the owner's decision** |
+| 19 | **No film on the first screen of Discover** on a phone: the banner for visitors fills it. | First film at 697 px, 596 px visible | fixed: at 517 px, and at 408 px for whoever has saved something |
+| 20 | **A long list could stop at 60 films** when it was flicked down right after opening on a busy phone. Came in with the change for 10. | 5 of 5 tries at 6x slower | fixed: the newest scroll signal counts |
 
 ## What was added to bring people back, and to be shared
 
