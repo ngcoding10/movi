@@ -41,10 +41,10 @@ function play(view, n, pairs) {
   view.innerHTML = `<div class="play ${friends.length ? "invited" : ""}">
     <div class="play-head"><h1>Daily Five</h1><p>${esc(themeOf(n))} · ${esc(dateText(n))}</p></div>
     ${friends.length ? `<div class="banner accent">${ICON.users}<span><b>${esc(friends.at(-1).name)}</b> has picked. Your turn.</span></div>` : ""}
-    <div class="dots" id="d-dots"></div>
+    <div class="d-dots" id="d-dots"></div>
     <h2 class="ask" id="d-ask">Which do you like more?</h2>
-    <div class="duel" id="d-duel"></div>
-    <div class="duel-acts"><button class="btn icon ghost" id="d-undo" aria-label="Back to the last pair">${ICON.undo}</button><button class="btn" data-pick="2">Haven't seen them</button></div>
+    <div class="d-pair" id="d-duel"></div>
+    <div class="d-acts"><button class="btn icon ghost" id="d-undo" aria-label="Back to the last pair">${ICON.undo}</button><button class="btn" data-pick="2">Haven't seen them</button></div>
   </div>`;
   const root = view.firstElementChild;
   const duel = $("#d-duel");
@@ -52,7 +52,7 @@ function play(view, n, pairs) {
     const pair = pairs[picks.length].map(film);
     $("#d-dots").innerHTML = pairs.map((_, i) => `<i class="${i < picks.length ? "done" : i === picks.length ? "now" : ""}"></i>`).join("") + `<span class="sr-only" role="status">Pair ${picks.length + 1} of ${PAIRS}</span>`;
     $("#d-undo").style.visibility = picks.length ? "" : "hidden";
-    duel.innerHTML = pair.map((f, i) => `<button class="dpick" data-pick="${i}" aria-label="${esc(titleYear(f))}">${posterHTML(f)}<b>${esc(f.title)} <small>${yearText(f)}</small></b></button>`).join('<span class="or">or</span>');
+    duel.innerHTML = pair.map((f, i) => `<button class="dpick" data-pick="${i}" aria-label="${esc(titleYear(f))}">${posterHTML(f)}<b>${esc(f.title)} <small>${yearText(f)}</small></b></button>`).join('<span class="d-or">or</span>');
     fetchNext();
   };
   // The next pictures come once these two are on the screen.

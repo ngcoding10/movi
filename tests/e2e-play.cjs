@@ -37,9 +37,9 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
   }
   const answer = async (page, picks) => {
     for (const p of picks) {
-      const left = await page.locator('.dots .now ~ i').count();
+      const left = await page.locator('.d-dots .now ~ i').count();
       await page.click(`#view [data-pick="${p}"]`);
-      await page.waitForFunction((n) => document.querySelector('.dlist') || document.querySelectorAll('.dots .now ~ i').length < n, left);
+      await page.waitForFunction((n) => document.querySelector('.dlist') || document.querySelectorAll('.d-dots .now ~ i').length < n, left);
     }
   };
   const vote = async (page, yes) => {
@@ -58,18 +58,18 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
     await sam.page.click('.ptile.open');
     await sam.page.waitForSelector('.dpick');
     ok(/Blockbusters/.test(await sam.text('.play-head')), 'Monday has its theme', await sam.text('.play-head'));
-    ok(await inView(sam.page, '.dpick, .duel-acts .btn[data-pick]'), 'both films and the button are on the screen, above the tab bar');
+    ok(await inView(sam.page, '.dpick, .d-acts .btn[data-pick]'), 'both films and the button are on the screen, above the tab bar');
     const films = await sam.page.$$eval('.dpick', (b) => b.map((x) => x.getAttribute('aria-label')));
     await answer(sam.page, '01');
     // Looking at something else in between loses nothing, and a tap by mistake can be taken back.
     await sam.page.goto(BASE + '#/search');
     await sam.page.waitForSelector('#q');
     await sam.page.goto(BASE + '#/daily');
-    await sam.page.waitForSelector('.dots .now');
-    ok(await sam.page.locator('.dots .done').count() === 2, 'going away and coming back goes on where they were');
+    await sam.page.waitForSelector('.d-dots .now');
+    ok(await sam.page.locator('.d-dots .done').count() === 2, 'going away and coming back goes on where they were');
     await answer(sam.page, '1');
     await sam.page.click('#d-undo');
-    ok(await sam.page.locator('.dots .done').count() === 2, 'a pick can be taken back');
+    ok(await sam.page.locator('.d-dots .done').count() === 2, 'a pick can be taken back');
     await answer(sam.page, '021');
     ok(await sam.page.locator('.dlist li').count() === 5 && /Day one/.test(await sam.text('.streak')), 'five picks, and the streak begins');
     await sam.page.fill('#play-name', 'Sam J. <b>');
@@ -81,7 +81,7 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
     await kim.page.goto(link);
     await kim.page.waitForSelector('.dpick');
     ok(/#\/daily\/4\//.test(kim.page.url()) && /Sam J\. <b> has picked/.test(await kim.text('.banner')), 'the friend plays first, and sees no picks yet', await kim.text('#view'));
-    ok(await inView(kim.page, '.dpick, .duel-acts .btn[data-pick]'), 'all of it on the screen for the friend too');
+    ok(await inView(kim.page, '.dpick, .d-acts .btn[data-pick]'), 'all of it on the screen for the friend too');
     ok(JSON.stringify(await kim.page.$$eval('.dpick', (b) => b.map((x) => x.getAttribute('aria-label')))) === JSON.stringify(films), 'the same films for both');
     const big = kim.asked.filter((u) => /data\/index\.json/.test(u));
     ok(!big.length, 'without the list of 43,000 films');

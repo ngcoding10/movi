@@ -24,6 +24,28 @@ const ok = (yes, what, more = '') => { console.log(`${yes ? 'ok  ' : 'BAD '} ${w
   const at = (page) => page.evaluate(() => ({ hash: location.hash, route: document.body.dataset.route, sheet: !document.querySelector('#sheet').hidden, y: Math.round(scrollY) }));
   const idle = (page, ms = 350) => page.waitForTimeout(ms);
 
+  // ---- Ranking: the two films stand side by side, both whole and with the buttons under them, on any phone
+  {
+    const { ctx, page } = await visitor('#/discover');
+    await page.waitForSelector('#quick [data-act="rank"]');
+    for (let n = 0; n < 2; n++) {
+      await page.locator('#quick [data-act="rank"]').first().click();
+      await page.click('.feel.loved');
+      await page.waitForSelector('.pick, .big-score');
+      if (await page.locator('.pick').count()) break;
+      await page.click('.flow .close');
+      await page.waitForSelector('#flow', { state: 'hidden' });
+    }
+    for (const [width, height] of [[390, 664], [375, 548], [320, 454]]) {
+      await page.setViewportSize({ width, height });
+      await idle(page, 450);
+      const [a, b, foot] = await page.evaluate(() => ['#pick-new', '#pick-old', '.flow-foot'].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width }; }));
+      ok(a.r <= b.l && a.l >= 0 && b.r <= width && Math.abs(a.w - b.w) < 2 && Math.max(a.t, b.t) < Math.min(a.b, b.b) && Math.max(a.b, b.b) <= height, `ranking shows both films side by side at ${width} px`, JSON.stringify({ a, b }));
+      ok(foot.b <= height, `with "Back" and "Too close to call" on the screen at ${width} px`, JSON.stringify(foot));
+    }
+    await ctx.close();
+  }
+
   // ---- Back, with a film open
   {
     const { ctx, page } = await visitor('#/discover');

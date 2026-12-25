@@ -593,8 +593,8 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .feel.loved:hover { box-shadow: 0 0 0 2px rgba(111, 220, 176, .6), var(--soft); }
 .feel.fine:hover { box-shadow: 0 0 0 2px rgba(245, 207, 107, .6), var(--soft); }
 .feel.disliked:hover { box-shadow: 0 0 0 2px rgba(243, 154, 154, .6), var(--soft); }
-.duel { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center; width: 100%; max-width: 600px; }
-.pick { border-radius: var(--radius); padding: var(--space-3); background: var(--card); box-shadow: var(--soft); text-align: center; transition: transform var(--dur-med) var(--ease), box-shadow var(--dur-med) var(--ease), opacity var(--dur-med) var(--ease); }
+.duel { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 14px; width: 100%; max-width: 600px; }
+.pick { display: flex; flex-direction: column; align-items: center; border-radius: var(--radius); padding: var(--space-3); background: var(--card); box-shadow: var(--soft); text-align: center; transition: transform var(--dur-med) var(--ease), box-shadow var(--dur-med) var(--ease), opacity var(--dur-med) var(--ease); }
 .pick .poster { width: min(100%, 210px); margin: 0 auto; }
 @media (hover: hover) { .pick:hover { transform: translateY(-3px); box-shadow: 0 0 0 2px rgba(229, 72, 77, .55), 0 18px 40px rgba(0, 0, 0, .3); } }
 .pick.chosen { box-shadow: 0 0 0 2.5px var(--accent), 0 18px 40px rgba(229, 72, 77, .18); transform: scale(1.02); }
@@ -602,13 +602,19 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .pick .t { font-weight: 600; margin-top: 10px; line-height: 1.3; }
 .pick .y { color: var(--dim); font-size: var(--fs-sm); }
 .pick .new { display: inline-block; margin-top: 6px; font-size: 11px; font-weight: 700; color: var(--accent-lt); letter-spacing: .1em; text-transform: uppercase; }
-.vs { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 15px; color: var(--accent-lt); background: var(--card-3); box-shadow: 0 0 0 6px rgba(255, 255, 255, .03); }
+.vs { align-self: center; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 15px; color: var(--accent-lt); background: var(--card-3); box-shadow: 0 0 0 6px rgba(255, 255, 255, .03); }
 @media (max-width: 520px) {
   .duel { gap: var(--space-2); }
   .vs { width: 38px; height: 38px; font-size: var(--fs-md); }
   .pick { padding: var(--space-2); }
   .feels { gap: var(--space-2); }
   .feel { padding: var(--space-4) 6px; font-size: var(--fs-md); }
+}
+/* Small phones: the whole choice stays on the screen. */
+@media (max-width: 520px) and (max-height: 600px) {
+  .flow-in { padding-block: max(var(--space-2), env(safe-area-inset-top)) calc(var(--space-3) + env(safe-area-inset-bottom)); }
+  .flow h2 { margin-top: var(--space-2); font-size: 23px; }
+  .flow-foot { margin-top: var(--space-3); }
 }
 .flow-foot { display: flex; justify-content: center; gap: 10px; margin-top: var(--space-5); flex-wrap: wrap; }
 .dots { display: flex; gap: 6px; justify-content: center; margin-top: var(--space-4); }
@@ -994,14 +1000,14 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--accent-lt); outlin
 @media (max-width: 860px) { .play-bar { bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + var(--space-3)); } }
 .play-bar .btn { min-height: 52px; box-shadow: 0 4px 18px rgba(0, 0, 0, .5); }
 
-.dots { display: flex; justify-content: center; gap: var(--space-2); }
-.dots i { width: 26px; height: 5px; border-radius: 3px; background: var(--card-3); transition: background var(--dur-fast); }
-.dots .done { background: var(--accent); }
-.dots .now { background: var(--accent-lt); }
+.d-dots { display: flex; justify-content: center; gap: var(--space-2); }
+.d-dots i { width: 26px; height: 5px; border-radius: 3px; background: var(--card-3); transition: background var(--dur-fast); }
+.d-dots .done { background: var(--accent); }
+.d-dots .now { background: var(--accent-lt); }
 .ask { text-align: center; font-size: var(--fs-lg); margin: var(--space-4) 0 var(--space-3); }
 /* Both films and the button below them fit on a small phone without scrolling. */
-.duel { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); position: relative; max-width: max(200px, min(100%, (100svh - var(--around, 398px) - env(safe-area-inset-bottom)) * 1.333 + 16px)); margin: 0 auto; }
-.duel .or { position: absolute; left: 50%; top: 36%; translate: -50% -50%; z-index: 2; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--bg); color: var(--muted); font-size: var(--fs-sm); font-weight: 600; pointer-events: none; }
+.d-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); position: relative; max-width: max(200px, min(100%, (100svh - var(--around, 398px) - env(safe-area-inset-bottom)) * 1.333 + 16px)); margin: 0 auto; }
+.d-pair .d-or { position: absolute; left: 50%; top: 36%; translate: -50% -50%; z-index: 2; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--bg); color: var(--muted); font-size: var(--fs-sm); font-weight: 600; pointer-events: none; }
 .dpick { text-align: center; border-radius: var(--radius-m); transition: transform var(--dur-med) var(--ease), opacity var(--dur-med) var(--ease); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .dpick .poster { width: 100%; border-radius: var(--radius-m); }
 .dpick:active { transform: scale(.97); }
@@ -1009,9 +1015,9 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--accent-lt); outlin
 .dpick b small { color: var(--muted); font-size: var(--fs-sm); font-weight: 400; }
 .dpick.won { transform: scale(1.04); }
 .dpick.won .poster { box-shadow: 0 0 0 3px var(--accent), var(--shadow); }
-.dpick.lost, .duel.skipped .dpick { opacity: .25; transform: scale(.94); }
-.duel-acts { display: grid; grid-template-columns: 48px auto 48px; justify-content: center; gap: var(--space-2); margin-top: var(--space-3); }
-.duel-acts .btn { min-height: 48px; }
+.dpick.lost, .d-pair.skipped .dpick { opacity: .25; transform: scale(.94); }
+.d-acts { display: grid; grid-template-columns: 48px auto 48px; justify-content: center; gap: var(--space-2); margin-top: var(--space-3); }
+.d-acts .btn { min-height: 48px; }
 
 .dlist { list-style: none; margin: var(--space-5) 0 0; padding: 0; }
 .dlist li { display: grid; grid-template-columns: 52px 52px 1fr; gap: var(--space-2); align-items: center; padding: var(--space-2) 0; }
