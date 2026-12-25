@@ -58,7 +58,7 @@ export function listControlsHTML(rows, Q, id = "lc") {
   return `<div class="list-controls" id="${id}">
     <div class="chips" data-ctl="bucket">${["all", "loved", "fine", "disliked"].map((k) => `<button class="chip ${Q.bucket === k ? "on" : ""}" data-v="${k}">${k === "all" ? "All" : BUCKETS[k].short} · ${counts[k]}</button>`).join("")}</div>
     <div class="filters">
-      <input type="search" data-ctl="q" aria-label="Search this list" placeholder="Search this list" value="${esc(Q.q)}">
+      <input type="search" enterkeyhint="search" autocorrect="off" data-ctl="q" aria-label="Search this list" placeholder="Search this list" value="${esc(Q.q)}">
       <select data-ctl="genre" aria-label="Genre"><option value="">All genres</option>${gs.map((g) => `<option ${Q.genre === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
       <select data-ctl="decade" aria-label="Decade"><option value="">Any decade</option>${decs.map((d) => `<option value="${d}" ${Q.decade == d ? "selected" : ""}>${d}s</option>`).join("")}</select>
       <select data-ctl="year" aria-label="Year watched"><option value="">Any year watched</option>${years.map((y) => `<option value="${y}" ${Q.year == y ? "selected" : ""}>Watched in ${y}</option>`).join("")}</select>

@@ -602,7 +602,12 @@ async function boot() {
     if (filmIn(location.hash) != null) { current = null; await route(); } else await ROUTES[early.name].films?.();
   } else await route();
   // The rest of the core comes once the first screen stands, or with the first touch: searching needs it.
-  const rest = () => { clearTimeout(soon); removeEventListener("pointerdown", rest, true); loadFilms().catch(() => {}); };
+  const rest = () => {
+    clearTimeout(soon);
+    removeEventListener("pointerdown", rest, true);
+    loadFilms().catch(() => {});
+    if (matchMedia("(pointer: coarse)").matches) import("./swipe-close.js").then((m) => m.watchSwipes({ closeFilm: closeFilmView })).catch(() => {});
+  };
   const soon = setTimeout(rest, 3000);
   addEventListener("pointerdown", rest, true);
   keepOffline(() => { newVersion = true; drawSync(); });

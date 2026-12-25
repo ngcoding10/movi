@@ -175,6 +175,8 @@ python3 tools/site_mode.py                         # the pages, the poster files
 python3 tests/site_check.py
 ```
 
+`tools/film_text.py` takes page code out of titles and descriptions; the build uses it, and `python3 tools/film_text.py` cleans the files that are there.
+
 Where it comes from:
 
 - **[Wikidata](https://www.wikidata.org/)** (CC0): which films exist, titles, years, directors, countries, running times, and genres and cast where the older data had none. Left out: adverts, music videos, newsreels, TV episodes, adult films, and entries that are nothing but a title.

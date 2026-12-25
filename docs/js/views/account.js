@@ -55,7 +55,7 @@ export function renderJoin(view) {
         : `You're signed in${j.email ? ` as ${esc(j.email)}` : ""}. Pick the username people will see.`}</p>
       <form id="join-form" class="form" novalidate>
         ${fixed ? "" : `<label>Your name<input name="display_name" maxlength="40" autocomplete="name" required value="${esc(j.displayName)}"></label>
-        <label>Username<span class="field"><span class="at">@</span><input name="username" maxlength="20" autocomplete="username" required value="${esc(j.suggested || "")}" pattern="[a-z0-9_.]{3,20}"></span><small id="u-hint" class="hint">3–20 characters: lowercase letters, numbers, _ and .</small></label>`}
+        <label>Username<span class="field"><span class="at">@</span><input name="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" autocomplete="username" required value="${esc(j.suggested || "")}" pattern="[a-z0-9_.]{3,20}"></span><small id="u-hint" class="hint">3–20 characters: lowercase letters, numbers, _ and .</small></label>`}
         <p class="muted small">Movi profiles and rankings are visible to other signed-in members.</p>
         <p class="form-err" id="join-err" role="alert"></p>
         <button class="btn primary block" id="join-go">Join Movi</button>
@@ -241,7 +241,7 @@ export function renderWelcome(view) {
         ${authTab === "signup" ? `
         <form id="auth-form" novalidate>
           <label>Your name<input name="display_name" maxlength="40" autocomplete="name" required placeholder="Alex Kim"></label>
-          <label>Username<span class="field"><span class="at">@</span><input name="username" maxlength="20" autocomplete="username" required placeholder="alexwatches" pattern="[a-z0-9_.]{3,20}"></span><small id="u-hint" class="hint">3–20 characters: lowercase letters, numbers, _ and .</small></label>
+          <label>Username<span class="field"><span class="at">@</span><input name="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" autocomplete="username" required placeholder="alexwatches" pattern="[a-z0-9_.]{3,20}"></span><small id="u-hint" class="hint">3–20 characters: lowercase letters, numbers, _ and .</small></label>
           <label>Email<input name="email" type="email" autocomplete="email" required placeholder="you@example.com"></label>
           <label>Password<input name="password" type="password" autocomplete="new-password" minlength="6" required placeholder="At least 6 characters"></label>
           <p class="form-err" id="auth-err" role="alert"></p>
@@ -359,9 +359,9 @@ export function renderSettings(view) {
       <h2>Profile</h2>
       <div class="av-edit"><span id="av-prev">${avatarHTML(me, 72)}</span><label>Avatar color<input type="range" name="avatar_hue" min="0" max="359" value="${me.avatar_hue}"></label></div>
       <label>Name<input name="display_name" maxlength="40" value="${esc(me.display_name)}" required></label>
-      <label>Username<span class="field"><span class="at">@</span><input name="username" maxlength="20" value="${esc(me.username)}" pattern="[a-z0-9_.]{3,20}" required></span></label>
+      <label>Username<span class="field"><span class="at">@</span><input name="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" value="${esc(me.username)}" pattern="[a-z0-9_.]{3,20}" required></span></label>
       <label>Bio<textarea name="bio" maxlength="160" rows="2" placeholder="What do you love to watch?">${esc(me.bio)}</textarea></label>
-      <label>${new Date().getFullYear()} goal<span class="field"><input name="yearly_goal" type="number" min="1" max="1000" value="${me.yearly_goal}"><span class="at">films</span></span></label>
+      <label>${new Date().getFullYear()} goal<span class="field"><input name="yearly_goal" type="number" inputmode="numeric" min="1" max="1000" value="${me.yearly_goal}"><span class="at">films</span></span></label>
       <p class="muted small">Your profile, rankings, watchlist and activity are visible to other signed-in members.${demo ? "" : " Your username is shared with our other apps that use the same sign-in."}</p>
       <p class="form-err" id="prof-err" role="alert"></p>
       <button class="btn primary">Save</button>

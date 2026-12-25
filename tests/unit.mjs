@@ -18,6 +18,7 @@ Object.defineProperty(globalThis, "navigator", { value: { onLine: true }, config
 
 const { applyListOps, placeAt, indexFor, addOp, sameLists } = await import("../docs/js/ops.js");
 const saves = await import("../docs/js/saves.js");
+const { firstLetter, speedOf } = await import("../docs/js/util.js");
 const lists = (loved = [], fine = [], disliked = []) => ({ loved, fine, disliked });
 const rank = (film, bucket, list, index, at = 1) => ({ t: "rank", film, bucket, ...placeAt(list, index), at });
 
@@ -198,4 +199,15 @@ test("a full or broken browser store never stops a game", () => {
   assert.deepEqual(play.dailyDays(), {});
   play.saveDaily(6, "22222");
   assert.deepEqual(play.dailyDays(), { 6: "22222" });
+});
+test("the letter in someone's picture is a whole one", () => {
+  assert.deepEqual(["  maya ortiz", "🦊 Fox", "👩🏽‍💻 Priya", "Ólafur", "王秀英", "J", "", null].map(firstLetter), ["M", "🦊", "👩🏽‍💻", "Ó", "王", "J", "", ""]);
+});
+test("how fast a finger was when it let go", () => {
+  const at = (...ys) => ys.map((y, i) => [i * 16, y]);
+  assert.equal(speedOf(at(0, 16, 32, 48), 50), 1);
+  assert.equal(speedOf(at(0, 100, 200, 184, 168, 152, 136, 120, 104), 130) < 0, true, "on its way back at the end");
+  assert.equal(speedOf(at(0, 50, 100), 400), 0, "held still before letting go");
+  assert.equal(speedOf([[0, 0], [90, 90]], 150), 1, "a slow phone tells little");
+  assert.equal(speedOf([[0, 0]], 5), 0);
 });

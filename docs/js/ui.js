@@ -1,4 +1,4 @@
-import { $, esc, ICON } from "./util.js";
+import { $, esc, ICON, firstLetter } from "./util.js";
 import { film, artwork, genreNames } from "./films.js";
 import { titlePosterHTML, posterGround } from "./title-poster.js";
 import { bucketForScore } from "./model.js";
@@ -133,7 +133,7 @@ export function problemHTML(e, { title = "", text = "", extra = "" } = {}) {
 export function avatarHTML(p, size = 40) {
   if (!p) return `<span class="avatar" style="--s:${size}px"></span>`;
   const h = p.avatar_hue ?? 40;
-  const ch = (p.display_name || p.username || "?").trim()[0]?.toUpperCase() || "?";
+  const ch = firstLetter(p.display_name) || firstLetter(p.username) || "?";
   return `<span class="avatar" style="--s:${size}px;background:linear-gradient(135deg,hsl(${h} 80% 72%),hsl(${(h + 30) % 360} 70% 45%))" aria-hidden="true">${esc(ch)}</span>`;
 }
 
@@ -182,7 +182,7 @@ const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matche
 function hideLayer(el, after) {
   const finish = () => {
     closing.delete(el.id);
-    el.classList.remove("closing");
+    el.classList.remove("closing", "swiped");
     el.hidden = true;
     el.innerHTML = "";
     after?.();
@@ -194,7 +194,7 @@ function hideLayer(el, after) {
 function cancelHide(el) {
   clearTimeout(closing.get(el.id));
   closing.delete(el.id);
-  el.classList.remove("closing");
+  el.classList.remove("closing", "swiped");
 }
 
 let modalClose = null;
@@ -208,7 +208,9 @@ export function openModal(html, { onClose = null, wide = false } = {}) {
   lock();
   watchBack();
   setTimeout(() => el.querySelector("input:not([type=hidden]),textarea")?.focus(), 30);
-  return el.querySelector(".dialog");
+  const box = el.querySelector(".dialog"), title = box.querySelector("h2");
+  if (title) { title.id ||= "dlg-title"; box.setAttribute("aria-labelledby", title.id); }
+  return box;
 }
 export function closeModal() {
   const el = $("#modal");

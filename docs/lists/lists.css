@@ -10,14 +10,15 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 body {
-  margin: 0; min-height: 100vh; color: var(--text-2); font: 16px/1.6 var(--font);
+  margin: 0; min-height: 100vh; min-height: 100svh; color: var(--text-2); font: 16px/1.6 var(--font);
   background: radial-gradient(1100px 620px at 12% -10%, rgba(255, 133, 137, .13), transparent 60%), var(--bg);
   background-repeat: no-repeat;
 }
-a { color: var(--accent-lt); }
-a:hover { text-decoration-thickness: 2px; }
+a { color: var(--accent-lt); touch-action: manipulation; }
+:where(a, button, summary):active { opacity: .7; }
+@media (hover: hover) and (pointer: fine) { a:hover { text-decoration-thickness: 2px; } }
 :focus-visible { outline: 2px solid var(--accent-lt); outline-offset: 3px; border-radius: 4px; }
 img { display: block; max-width: 100%; }
 h1, h2 { color: var(--text); letter-spacing: -.02em; text-wrap: balance; }
@@ -28,11 +29,12 @@ h1, h2 { color: var(--text); letter-spacing: -.02em; text-wrap: balance; }
 .lh { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 1040px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-left)); }
 .lh nav { display: flex; align-items: center; gap: 22px; margin-left: auto; }
 .lh nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); text-decoration: none; font-weight: 500; font-size: 14px; white-space: nowrap; }
-.lh nav a:hover, .lh nav a.on { color: var(--text); }
+.lh nav a.on { color: var(--text); }
+@media (hover: hover) and (pointer: fine) { .lh nav a:hover { color: var(--text); } }
 .logo { font-family: Righteous, var(--font); font-size: 30px; line-height: 1; text-decoration: none; background: linear-gradient(120deg, var(--accent-lt), var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 20px; border-radius: 999px; font-weight: 600; font-size: 15px; text-decoration: none; background: var(--card-2); color: var(--text); transition: background .18s var(--ease), transform .18s var(--ease); }
 .btn.primary { background: var(--accent); color: var(--on-accent); box-shadow: 0 8px 22px rgba(214, 58, 63, .3); }
-.btn.primary:hover { background: var(--accent-hover); }
+@media (hover: hover) and (pointer: fine) { .btn.primary:hover { background: var(--accent-hover); } }
 .btn:active { transform: scale(.98); }
 
 .wrap { max-width: 1040px; margin: 0 auto; padding: 8px 16px 72px; }
@@ -62,7 +64,7 @@ h1 { font-size: clamp(40px, 8vw, 84px); line-height: .98; font-weight: 700; marg
 .film .pst.drawn { padding: 0; font-size: 13px; line-height: 1.35; color: var(--muted); }
 .film h2 { font-size: clamp(20px, 2.6vw, 26px); line-height: 1.2; margin: 2px 0 2px; }
 .film h2 a { color: var(--text); text-decoration: none; }
-.film h2 a:hover { text-decoration: underline; }
+@media (hover: hover) and (pointer: fine) { .film h2 a:hover { text-decoration: underline; } }
 .film .y { color: var(--muted); font-weight: 500; font-size: .7em; }
 .film .g { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
 .film .plot { margin: 0 0 12px; max-width: 64ch; }
@@ -74,7 +76,7 @@ h1 { font-size: clamp(40px, 8vw, 84px); line-height: .98; font-weight: 700; marg
 .film .score { margin: 0 0 8px; color: var(--text); }
 .film .score b { display: inline-block; min-width: 42px; padding: 2px 8px; margin-right: 6px; border-radius: 999px; background: #6fdcb0; color: #102018; text-align: center; }
 .rank { font-weight: 600; text-decoration: none; display: inline-flex; gap: 6px; min-height: 44px; align-items: center; }
-.rank:hover { text-decoration: underline; }
+@media (hover: hover) and (pointer: fine) { .rank:hover { text-decoration: underline; } }
 .films > li::before { counter-increment: film; content: counter(film); position: absolute; left: -10px; top: -10px; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 15px; box-shadow: 4px 8px 16px rgba(0, 0, 0, .45); }
 
 /* Ad slots are reserved boxes between content, never inside the ranking flow. Empty until AdSense fills them. */
@@ -88,13 +90,13 @@ h1 { font-size: clamp(40px, 8vw, 84px); line-height: .98; font-weight: 700; marg
 .related h2, .group h2 { font-size: 24px; margin: 0 0 14px; }
 .related ul { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 10px; }
 .related a { display: inline-flex; min-height: 44px; align-items: center; padding: 8px 16px; border-radius: 999px; background: var(--card); color: var(--text-2); text-decoration: none; font-size: 14px; }
-.related a:hover { background: var(--card-2); color: var(--text); }
+@media (hover: hover) and (pointer: fine) { .related a:hover { background: var(--card-2); color: var(--text); } }
 
 /* Lists index */
 .group { margin-top: 40px; }
 .cards { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 16px; }
 .lcard { display: grid; gap: 4px; padding: 16px; border-radius: var(--radius); background: var(--card); text-decoration: none; color: var(--text); transition: background .2s var(--ease), transform .2s var(--ease); }
-.lcard:hover { background: #26262a; transform: translateY(-2px); }
+@media (hover: hover) and (pointer: fine) { .lcard:hover { background: #26262a; transform: translateY(-2px); } }
 .fan { display: flex; height: 120px; margin-bottom: 10px; padding-left: 8px; }
 .fan .pst { flex: none; width: 76px; height: 114px; object-fit: cover; border-radius: 8px; margin-left: -18px; box-shadow: 6px 10px 18px rgba(0, 0, 0, .5); background: var(--card-2); }
 .fan .pst:first-child { margin-left: 0; transform: rotate(-5deg); }

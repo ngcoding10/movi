@@ -183,6 +183,13 @@ const ok = (c, name, more = '') => { if (!c) failed++; console.log(c ? 'ok  ' : 
     ok(/Film 3 of/.test(await ana.text('#n-count')), 'a tap tells about the film, and the vote goes on after it');
     await ana.page.click('#n-undo'); await at(2);
     await ana.page.click('[data-vote="1"]'); await at(3);
+    // Two answers in the same moment, while the first card is still leaving, and back again.
+    await ana.page.evaluate(() => { document.querySelector('[data-vote="1"]').click(); document.querySelector('[data-vote="1"]').click(); });
+    await at(5);
+    await ana.page.waitForTimeout(400);
+    ok(await ana.page.locator('.vcard').count() === 2 && await ana.page.locator('.vcard.top').count() === 1, 'quick answers all count, and the cards leave');
+    await ana.page.click('#n-undo'); await at(4);
+    await ana.page.click('#n-undo'); await at(3);
     for (let i = 3; i <= 10; i++) { await at(i); await ana.page.click(`[data-vote="${i <= 5 ? 1 : 0}"]`); }
     await ana.page.waitForSelector('#n-send');
     ok(/yes to 5/.test(await ana.text('h1')), 'five yeses', await ana.text('h1'));

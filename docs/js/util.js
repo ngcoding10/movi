@@ -105,3 +105,19 @@ export async function copyText(text) {
     return false;
   }
 }
+
+export const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
+/** How fast a finger was when it let go: px per ms over its last tenth of a second. `track` holds [time, place]. */
+export function speedOf(track, now) {
+  if (track.length < 2 || now - track.at(-1)[0] > 100) return 0;      // (it had stopped)
+  const near = track.filter(([t]) => now - t < 100);
+  const [t0, a] = near.length > 1 ? near[0] : track.at(-2), [t1, b] = track.at(-1);
+  return t1 > t0 ? (b - a) / (t1 - t0) : 0;
+}
+
+// The first letter as people see it: "🦊 Fox" starts with a whole fox, not with half of one.
+const letters = typeof Intl.Segmenter === "function" ? new Intl.Segmenter() : null;
+export const firstLetter = (s) => {
+  const t = String(s || "").trim();
+  return (letters ? [...letters.segment(t.slice(0, 40))][0]?.segment : [...t][0] || "")?.toUpperCase() || "";
+};

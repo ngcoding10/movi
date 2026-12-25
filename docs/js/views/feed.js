@@ -137,7 +137,7 @@ async function drawComments(post) {
   try { list = await api.getComments(id); } catch (e) { box.innerHTML = `<p class="muted">Comments can't be loaded right now.</p>`; return; }
   const owner = post.querySelector(".delete-post, [data-act=delete-post]") !== null;
   box.innerHTML = list.map((c) => `<div class="cmt">${avatarHTML(c.profile, 28)}<div><b>${c.profile ? nameHTML(c.profile) : "Someone"}</b> ${esc(c.body)}<small>${timeAgo(c.created_at)}${c.user_id === S.me?.id || owner ? ` · <button class="linkish" data-act="del-comment" data-id="${esc(c.id)}">Delete</button>` : ""}</small></div></div>`).join("")
-    + (S.me ? `<form class="cmt-form"><input name="body" maxlength="500" aria-label="Add a comment" placeholder="Add a comment" autocomplete="off" required><button class="btn sm primary">Post</button></form>` : `<p class="muted">Sign in to comment.</p>`);
+    + (S.me ? `<form class="cmt-form"><input name="body" maxlength="500" aria-label="Add a comment" placeholder="Add a comment" autocomplete="off" enterkeyhint="send" required><button class="btn sm primary">Post</button></form>` : `<p class="muted">Sign in to comment.</p>`);
   const form = box.querySelector("form");
   form?.addEventListener("submit", async (e) => {
     e.preventDefault();

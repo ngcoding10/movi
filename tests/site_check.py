@@ -19,6 +19,7 @@ from urllib.parse import unquote, urljoin, urlparse
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
 sys.path.insert(0, str(ROOT / "tools"))
+import film_text  # noqa: E402
 import site_mode  # noqa: E402
 from set_site_url import SITE_URL  # noqa: E402
 
@@ -143,6 +144,9 @@ def main():
     row = lambda n: json.loads((DOCS / "data" / "film" / f"{n}.json").read_text(encoding="utf-8"))
     ok([r[7:] for n in range(-(-n_core // shard)) for r in row(n)] == films["films"], "the film files hold every film of the core, the same as in index.json")
     start = json.loads((DOCS / "data" / "start.json").read_text(encoding="utf-8"))
+    dirty = [f.name for f in [DOCS / "data" / "index.json", DOCS / "data" / "start.json", *(DOCS / "data" / "film").glob("*.json"), *(DOCS / "data" / "more").glob("*.json")]
+             if json.dumps(film_text.clean(f.relative_to(DOCS / "data").as_posix(), json.loads(f.read_text(encoding="utf-8"))), ensure_ascii=False, separators=(",", ":")) != f.read_text(encoding="utf-8")]
+    ok(not dirty, "no title or description holds leftover page code", ", ".join(dirty[:9]) + ": run python3 tools/film_text.py")
     ok(start["genres"] == films["genres"] and all(films["films"][i][:4] == rest[:4] for i, *rest in start["films"]), "the films of the first screen are the same as in index.json")
     ok((DOCS / "data" / "start.json").stat().st_size < 120_000, "and their file is small")
     ok(all(f[0].strip() and 0 <= f[1] < 2040 and all(0 <= g < len(films["genres"]) for g in f[2]) for f in films["films"]), "every core film has a title, a sensible year and known genres")

@@ -36,6 +36,7 @@ from urllib.parse import unquote
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import film_text  # noqa: E402
 from wikidata_cache_reader import read_films, read_labels, read_names, years_of  # noqa: E402
 
 DATA = os.path.join(os.path.dirname(HERE), "docs", "data")
@@ -588,7 +589,7 @@ def main():
     written = hashlib.sha1()
 
     def dump(path, data):
-        text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        text = json.dumps(film_text.clean(path, data), ensure_ascii=False, separators=(",", ":"))
         full = os.path.join(DATA, path)
         os.makedirs(os.path.dirname(full), exist_ok=True)
         with open(full, "w", encoding="utf-8") as f:

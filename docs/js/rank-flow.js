@@ -160,7 +160,7 @@ function render() {
         <button class="pick" id="pick-new" data-act="pick-new">${posterHTML(f, "l")}<div class="t">${esc(f.title)}</div><div class="y">${yearText(f)}</div><span class="new">New</span></button>
         <div class="vs">VS</div>
         <button class="pick" id="pick-old" data-act="pick-old">${posterHTML(opp, "l")}<div class="t">${esc(opp.title)}</div><div class="y">${opp.year ? `${opp.year} · ` : ""}your ${scoreOf(opp.id).score.toFixed(1)}</div></button>
-      </div><div class="dots" aria-label="Comparison ${F.comps + 1} of about ${F.max}">${dots}</div></div>
+      </div><div class="dots" role="img" aria-label="Comparison ${F.comps + 1} of about ${F.max}">${dots}</div></div>
       <div class="flow-foot"><button class="btn ghost sm" data-act="undo">${ICON.undo} Back</button><button class="btn sm" data-act="tie">Too close to call</button></div>`;
   } else {
     const s = scoreOf(F.id);
@@ -231,7 +231,7 @@ export function flowKey(e) {
 // ---------- Quick add: search any film and rank it ----------
 export function quickAdd() {
   const dlg = openModal(`<h2 class="dlg-title">Rank a film</h2>
-    <div class="searchbar">${ICON.search}<input id="qa" type="search" aria-label="Search films to rank" placeholder="Search ${filmCount().toLocaleString()} films" autocomplete="off"></div>
+    <div class="searchbar">${ICON.search}<input id="qa" type="search" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Search films to rank" placeholder="Search ${filmCount().toLocaleString()} films" autocomplete="off"></div>
     <div class="qa-results" id="qa-results"></div>
     <a class="qa-bulk" href="#/lists/torank" data-act="modal-close-nav">${ICON.list}<span><b>Paste a list</b><small>Add many films at once, rank them later</small></span>${ICON.chevron}</a>`, { wide: true });
   const input = dlg.querySelector("#qa");

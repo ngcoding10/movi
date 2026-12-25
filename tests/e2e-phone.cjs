@@ -46,6 +46,89 @@ const ok = (yes, what, more = '') => { console.log(`${yes ? 'ok  ' : 'BAD '} ${w
     await ctx.close();
   }
 
+  // ---- A finger pulls the film page and the dialogs down to close them
+  {
+    const { ctx, page } = await visitor('#/discover');
+    await page.waitForSelector('#quick .card .hit');
+    await page.waitForLoadState('networkidle');
+    const cdp = await ctx.newCDPSession(page);
+    const touch = (type, y, x = 190) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const pull = async (from, to, { steps = 10, hold = 0 } = {}) => {
+      await touch('touchStart', from);
+      for (let i = 1; i <= steps; i++) await touch('touchMove', from + ((to - from) * i) / steps);
+      if (hold) await idle(page, hold);
+    };
+    const look = () => page.evaluate(() => { const p = document.querySelector('.panel, .dialog'), r = p?.getBoundingClientRect(); return { open: !!p, top: Math.round(r?.top), scroll: Math.round(p?.scrollTop), hash: location.hash }; });
+    await page.locator('#quick .card .hit').first().tap();
+    await page.waitForSelector('.panel .acts');
+    await idle(page, 600);
+    const rest = await look();
+    ok(rest.top >= 0, 'the top of the film page, with its close button, is on the screen', JSON.stringify(rest));
+    await pull(150, 260, { hold: 200 });
+    const held = await look();
+    ok(held.top - rest.top > 70 && held.top - rest.top <= 110, 'the film page stays under the finger', JSON.stringify(held));
+    await touch('touchEnd');
+    await idle(page, 400);
+    ok((await look()).top === rest.top, 'a short pull and it goes back up', JSON.stringify(await look()));
+    await page.evaluate(() => { document.querySelector('.panel').scrollTop = 200; });
+    await pull(200, 330);
+    await touch('touchEnd');
+    await idle(page, 500);
+    const scrolled = await look();
+    ok(scrolled.open && scrolled.scroll < 200 && scrolled.top === rest.top, 'further down on the page the same pull only scrolls', JSON.stringify(scrolled));
+    await page.evaluate(() => { document.querySelector('.panel').scrollTop = 0; });
+    await idle(page);
+    await pull(150, 470, { hold: 150 });
+    await touch('touchEnd');
+    await idle(page, 450);
+    const s = await look();
+    ok(!s.open && s.hash === '#/discover', 'a long pull closes it, address included', JSON.stringify(s));
+    await page.locator('#quick .card .hit').first().tap();
+    await page.waitForSelector('.panel .acts');
+    await idle(page, 600);
+    ok((await look()).top === rest.top, 'and it opens again as before', JSON.stringify(await look()));
+    ok(await page.evaluate(() => [...document.styleSheets].flatMap((x) => [...x.cssRules]).every((r) => !r.selectorText?.includes(':hover'))), 'no style waits for a mouse outside of (hover: hover), where a tap would leave it on');
+    await ctx.close();
+  }
+
+  // ---- Very long, very short and unusual names on the smallest phone
+  {
+    const { ctx, page } = await visitor('#/discover');
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.waitForSelector('#quick .card');
+    await page.waitForFunction(() => localStorage.getItem('movi.demo.world.v1'));
+    const sizes = async (what, where) => {
+      await page.waitForSelector(where);
+      await idle(page, 500);
+      const bad = await page.evaluate(() => {
+        const cut = (e) => { for (let x = e.parentElement; x && x !== document.body; x = x.parentElement) if (getComputedStyle(x).overflowX !== 'visible') return true; return false; };
+        const out = [...document.querySelectorAll('body *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.height && r.right > 321 && !cut(e); });
+        const oval = [...document.querySelectorAll('.avatar')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && Math.abs(r.width - r.height) > 1; });
+        return [...out, ...oval].slice(0, 4).map((e) => `${e.tagName}.${e.className} ${e.textContent.slice(0, 40)}`);
+      });
+      ok(!bad.length, `${what} fits on a 320 px screen`, bad.join(' | '));
+    };
+    await sizes('Discover', '#quick .acts');
+    await page.evaluate(() => {
+      const w = JSON.parse(localStorage.getItem('movi.demo.world.v1')), people = Object.values(w.users).map((u) => u.profile);
+      [['aleksandra.wisniewsk', 'Aleksandra Wiśniewska-Kowalczyk', 'Three films a week. https://example.com/people/aleksandra-wisniewska-kowalczyk/film-diary?year=2026&view=grid'], ['jo_', 'J', ''],
+        ['christopher.montgome', 'Christopher Alexander Montgomery III', 'Reviews.'], ['ngochan', 'Đặng Thị Ngọc Hân', ''], ['nour.h', 'نور الهدى عبد الرحمن', 'أفلام'], ['fox', '🦊 Fox', '']]
+        .forEach(([username, display_name, bio], i) => Object.assign(people[i], { username, display_name, bio }));
+      localStorage.setItem('movi.demo.world.v1', JSON.stringify(w));
+      localStorage.setItem('movi.demo.session', people[0].id);
+    });
+    await page.goto('about:blank');
+    for (const [what, hash, where] of [['the feed', '#/feed', '.post'], ['the leaderboard', '#/leaderboard', '.board li'], ['a profile', '#/u/aleksandra.wisniewsk', '.pstats'], ['finding people', '#/people', '.urow'],
+      ['my lists', '#/lists', '.rowi'], ['movie night', '#/night', '.ten button'], ['the share card', '#/card', '#c-share']]) {
+      await page.goto(BASE + hash);
+      await sizes(what, where);
+    }
+    await page.goto(BASE + '#/leaderboard');
+    await page.waitForSelector('.board .avatar');
+    ok((await page.locator('.board .avatar').allTextContents()).includes('🦊'), 'someone whose name begins with a picture has it whole');
+    await ctx.close();
+  }
+
   // ---- Back, with a film open
   {
     const { ctx, page } = await visitor('#/discover');

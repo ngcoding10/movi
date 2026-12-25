@@ -1,6 +1,6 @@
 // Movie night by link: ten films, everyone says yes or no on their own phone, and the link they send on carries all
 // votes so far. Whoever opens it sees which films everybody wants. No accounts, nothing on a server: see play.js.
-import { $, esc, ICON } from "../util.js";
+import { $, esc, ICON, clamp, speedOf } from "../util.js";
 import { film, ensureFilms, allFilms, topByGenre, genreNames, isFilmId, artwork, details } from "../films.js";
 import { posterHTML, yearText, titleYear, problemHTML, largeSize, whenShown } from "../ui.js";
 import { S, rankedIds } from "../state.js";
@@ -91,10 +91,13 @@ function vote(view, ids, votes) {
     const i = yes.length;
     // (The next card lies under this one, so its poster is there when this one leaves.)
     const next = ids[i + 1] != null ? stack.querySelector(`[data-id="${ids[i + 1]}"]`) : null;
-    const now = stack.querySelector(`[data-id="${ids[i]}"]`);
-    stack.querySelectorAll(".vcard").forEach((c) => { if (c !== now && c !== next) c.remove(); });
-    if (!now) stack.insertAdjacentHTML("beforeend", card(ids[i], "top"));
-    else { now.className = "vcard top"; now.removeAttribute("style"); }
+    const now = stack.querySelector(`.vcard:not(.leaving)[data-id="${ids[i]}"]`);
+    stack.querySelectorAll(".vcard:not(.leaving)").forEach((c) => { if (c !== now && c !== next) c.remove(); });
+    if (!now) (stack.querySelector(".leaving") || stack).insertAdjacentHTML(stack.querySelector(".leaving") ? "beforebegin" : "beforeend", card(ids[i], "top"));
+    else if (now.classList.contains("next")) {
+      now.className = "vcard top";
+      if (!reduced()) now.animate([{ transform: "scale(.94)", opacity: .55 }, { transform: "none", opacity: 1 }], { duration: 200, easing: "cubic-bezier(.2, .8, .2, 1)" });
+    } else { now.className = "vcard top"; now.removeAttribute("style"); }
     if (ids[i + 1] != null && !next) stack.insertAdjacentHTML("afterbegin", card(ids[i + 1], "next"));
     else if (next) next.className = "vcard next";
     stack.querySelectorAll(".vcard button").forEach((b) => { b.tabIndex = b.closest(".top") ? 0 : -1; });
@@ -104,19 +107,23 @@ function vote(view, ids, votes) {
     if (later) whenShown(stack).then(() => Object.assign(new Image(), { referrerPolicy: "no-referrer", src: later }));
     details(ids[i]).catch(() => {});       // (in case they want to read about it)
   };
-  const choose = async (choice, from = 0) => {
-    if (root.classList.contains("busy")) return;
-    root.classList.add("busy");
+  // The card flies on at the speed the finger gave it. The next film can be answered at once, so quick answers all count.
+  const choose = async (choice, { from = 0, speed = 0 } = {}) => {
+    if (yes.length >= ids.length) return;
     const top = stack.querySelector(".top");
-    top.classList.add("leaving", choice ? "is-yes" : "is-no");
-    if (!reduced()) {
-      const x = (choice ? 1 : -1) * (stack.clientWidth + 160);
-      await top.animate([{ transform: `translateX(${from}px) rotate(${from / 18}deg)` }, { transform: `translateX(${x}px) rotate(${x / 24}deg)`, opacity: .4 }], { duration: 240, easing: "ease-in", fill: "forwards" }).finished.catch(() => {});
-    }
-    top.remove();
-    root.classList.remove("busy");
+    top.className = `vcard leaving ${choice ? "is-yes" : "is-no"}`;
     yes = begun[id] = [...yes, choice];
-    if (yes.length < ids.length) return draw();
+    const more = yes.length < ids.length;
+    if (more) draw();
+    if (reduced()) top.remove();
+    else {
+      const far = stack.clientWidth + 160, x = choice ? far : -far;
+      const duration = clamp((1.8 * (far - Math.abs(from))) / Math.max(speed, 1.6), 140, 260);
+      const gone = top.animate([{ transform: `translateX(${from}px) rotate(${from / 18}deg)` }, { transform: `translateX(${x}px) rotate(${x / 24}deg)`, opacity: .4 }], { duration, easing: "cubic-bezier(.25, .46, .45, .94)", fill: "forwards" }).finished;
+      gone.catch(() => {}).then(() => top.remove());
+      if (!more) await gone.catch(() => {});
+    }
+    if (more) return;
     delete begun[id];
     const all = saveNight(ids, [...votes, { key: playKey(), yes, name: myName() }]);
     if (!root.isConnected) return;
@@ -127,17 +134,22 @@ function vote(view, ids, votes) {
   let drag = null;
   stack.addEventListener("pointerdown", (e) => {
     const top = e.target.closest(".top");
-    if (!top || e.button || root.classList.contains("busy")) return;
-    drag = { top, x: e.clientX, y: e.clientY, dx: 0, at: performance.now(), moved: false, id: e.pointerId };
+    if (!top || e.button || (drag?.moved && drag.top.isConnected)) return;
+    drag = { top, x: e.clientX, dx: 0, track: [], moved: false, id: e.pointerId };
   });
   stack.addEventListener("pointermove", (e) => {
     if (!drag || e.pointerId !== drag.id) return;
-    drag.dx = e.clientX - drag.x;
     if (!drag.moved) {
-      if (Math.abs(drag.dx) < 8) return;
+      if (Math.abs(e.clientX - drag.x) < 8) return;
+      // (Caught while it was still on its way back: it goes on from where it is.)
+      drag.x = e.clientX - new DOMMatrixReadOnly(getComputedStyle(drag.top).transform).m41;
+      drag.top.getAnimations().forEach((a) => a.cancel());
       drag.moved = true;
       try { stack.setPointerCapture(drag.id); } catch {}
     }
+    drag.dx = e.clientX - drag.x;
+    drag.track.push([e.timeStamp, e.clientX]);
+    if (drag.track.length > 20) drag.track.shift();
     drag.top.style.transform = `translateX(${drag.dx}px) rotate(${drag.dx / 18}deg)`;
     drag.top.classList.toggle("is-yes", drag.dx > 40);
     drag.top.classList.toggle("is-no", drag.dx < -40);
@@ -145,14 +157,15 @@ function vote(view, ids, votes) {
   let dragged = 0;
   const release = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
-    const { top, dx, at, moved } = drag;
+    const { top, dx, track, moved } = drag;
     drag = null;
     if (!moved) return;
     dragged = performance.now();
-    const speed = Math.abs(dx) / Math.max(1, performance.now() - at);
-    if (e.type === "pointerup" && (Math.abs(dx) > 90 || (Math.abs(dx) > 30 && speed > 0.5))) return void choose(dx > 0, dx);
+    // (The speed at the end counts: a card that was being pulled back stays.)
+    const speed = speedOf(track, e.timeStamp) * Math.sign(dx);
+    if (e.type === "pointerup" && ((Math.abs(dx) > 90 && speed > -0.1) || (Math.abs(dx) > 24 && speed > 0.45))) return void choose(dx > 0, { from: dx, speed });
     top.classList.remove("is-yes", "is-no");
-    if (!reduced()) top.animate([{ transform: top.style.transform }, { transform: "none" }], { duration: 200, easing: "ease-out" });
+    if (!reduced()) top.animate([{ transform: top.style.transform }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.2, .8, .2, 1)" });
     top.style.transform = "";
   };
   stack.addEventListener("pointerup", release);

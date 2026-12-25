@@ -25,7 +25,7 @@ export function renderToRank(body) {
     <section class="panel-card bulk">
       <h2>Add films you've seen</h2>
       <p class="muted">One per line or separated by commas. Rough titles are fine.${live ? " Movi's AI works out which films you mean." : ""}</p>
-      <textarea id="bulk-text" class="note bulk-text" rows="5" aria-label="Films you've seen" placeholder="${esc(EXAMPLE)}">${esc(draft)}</textarea>
+      <textarea id="bulk-text" class="note bulk-text" rows="5" autocorrect="off" spellcheck="false" aria-label="Films you've seen" placeholder="${esc(EXAMPLE)}">${esc(draft)}</textarea>
       <div class="bulk-acts"><button class="btn ${S.backlog.length ? "" : "primary"}" data-act="bulk-match">${ICON.sparkle} Find films</button><span class="muted small" id="bulk-count"></span></div>
       <div id="bulk-review"></div>
     </section>
@@ -79,7 +79,7 @@ function drawReview() {
         <small>You typed “${esc(it.text)}”${f ? ` · <button type="button" class="linkish" data-change="${i}" aria-expanded="${!!it.open}">${it.open ? "Done" : "Change"}</button>` : ""}</small>
         ${!f || it.open ? `<div class="mfix">
           ${alts.length ? `<select class="malt" data-i="${i}" aria-label="Pick a different film"><option value="">${f ? "Pick another…" : "Did you mean…"}</option>${alts.map((a) => `<option value="${a.id}">${esc(titleYear(a))}</option>`).join("")}</select>` : ""}
-          <div class="msearch"><input type="search" class="msq" data-i="${i}" aria-label="Search films" placeholder="Search films" autocomplete="off"><div class="msr" data-i="${i}"></div></div>
+          <div class="msearch"><input type="search" class="msq" enterkeyhint="search" autocorrect="off" data-i="${i}" aria-label="Search films" placeholder="Search films" autocomplete="off"><div class="msr" data-i="${i}"></div></div>
         </div>` : ""}
         ${series.length ? `<label class="mseries"><input type="checkbox" data-series="${i}" ${it.addSeries ? "checked" : ""}><span>Also add the other ${series.length} in the series <span class="muted">· ${esc(series.slice(0, 3).map((x) => x.title).join(", "))}${series.length > 3 ? "…" : ""}</span></span></label>` : ""}
       </div>

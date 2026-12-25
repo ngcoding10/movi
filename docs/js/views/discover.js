@@ -87,7 +87,7 @@ function pickQuick() {
 function drawQuick() {
   const el = $("#quick");
   if (!el) return;
-  const acts = (f) => ({ acts: `<div class="acts"><button data-act="rank" data-id="${f.id}">Rank</button><button data-act="watch" data-id="${f.id}">Save</button><button data-act="skip" data-id="${f.id}" aria-label="Not interested">Skip</button></div>` });
+  const acts = (f) => ({ acts: `<div class="acts"><button data-act="rank" data-id="${f.id}">Rank</button><button data-act="watch" data-id="${f.id}">Save</button><button data-act="skip" data-id="${f.id}" title="Not interested">Skip</button></div>` });
   el.innerHTML = `<div class="section-head"><div><h2>Seen any of these?</h2><p>Rank what you've seen, save <span class="long-text">what you haven't</span><span class="short-text">the rest</span>.</p></div>
       <button class="btn sm ghost" data-act="shuffle-quick">${ICON.repeat} Shuffle</button></div>
     <div class="grid">${quickIds.map((id) => cardHTML(film(id), acts(film(id)))).join("")}</div>`;
@@ -163,7 +163,7 @@ export function renderSearch(view, params) {
   const decades = [];
   for (let d = 2020; d >= 1900; d -= 10) decades.push(d);
   view.innerHTML = `
-    <h1 class="sr-only">Search</h1><div class="searchbar">${ICON.search}<input id="q" type="search" aria-label="${SQ.tab === "films" ? "Search films" : "Search people"}" placeholder="${SQ.tab === "films" ? "Search films by title or year" : "Search by name or username"}" autocomplete="off" value="${esc(SQ.q)}"></div>
+    <h1 class="sr-only">Search</h1><div class="searchbar">${ICON.search}<input id="q" type="search" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${SQ.tab === "films" ? "Search films" : "Search people"}" placeholder="${SQ.tab === "films" ? "Search films by title or year" : "Search by name or username"}" autocomplete="off" value="${esc(SQ.q)}"></div>
     <div class="seg mt-3" role="tablist">${["films", "people"].map((t) => `<button role="tab" class="${SQ.tab === t ? "on" : ""}" data-stab="${t}">${t === "films" ? "Films" : "People"}</button>`).join("")}</div>
     ${SQ.tab === "films" ? `<div class="filters">
       <select id="decade" aria-label="Decade"><option value="">Any decade</option>${decades.map((d) => `<option value="${d}" ${SQ.decade == d ? "selected" : ""}>${d}s</option>`).join("")}</select>
