@@ -1004,6 +1004,13 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--accent-lt); outlin
 .play.invited { --around: 470px; }      /* (a line more: who sent it) */
 .play.voting.invited { --around: 376px; }
 .play > .btn.block { margin-top: var(--space-3); }
+/* The first films of a list, like cards held in a hand. */
+.k-films { display: flex; justify-content: center; padding: var(--space-3) 0 var(--space-4); }
+.k-films .poster { width: clamp(76px, 24vw, 112px); flex: none; box-shadow: 0 6px 20px rgba(0, 0, 0, .5); }
+.k-films .poster + .poster { margin-left: calc(-1 * clamp(20px, 7vw, 32px)); }
+.k-films .poster:nth-child(1) { z-index: 4; } .k-films .poster:nth-child(2) { z-index: 3; } .k-films .poster:nth-child(3) { z-index: 2; } .k-films .poster:nth-child(4) { z-index: 1; }
+.play .center-t a { color: var(--accent-lt); font-weight: 600; }
+.play form .btn { width: 100%; }
 .play .row-c { margin-top: var(--space-5); }
 .play-bar { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3); margin-top: var(--space-4); position: sticky; bottom: var(--space-3); z-index: 5; }
 @media (max-width: 860px) { .play-bar { bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + var(--space-3)); } }

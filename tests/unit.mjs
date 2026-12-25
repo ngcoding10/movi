@@ -211,3 +211,47 @@ test("how fast a finger was when it let go", () => {
   assert.equal(speedOf([[0, 0], [90, 90]], 150), 1, "a slow phone tells little");
   assert.equal(speedOf([[0, 0]], 5), 0);
 });
+
+// ---------- The link that holds a whole list ----------
+const { packList, unpackList } = await import("../docs/js/listlink.js");
+const { linkIn } = await import("../docs/js/util.js");
+const day = (d) => new Date(`${d}T09:30:00Z`).toISOString();
+const somebody = () => ({
+  lists: { loved: [12, 0, 432999], fine: [7], disliked: [35, 36] }, watch: [900, 5], backlog: [41],
+  entries: new Map([
+    [12, { created_at: day("2026-12-25"), note: "Weiß ich nicht mehr… 🎬 \"quoted\"\nsecond line", watched_on: "2026-12-24", watched_where: "Theater", watched_with: "Zoë & Łukasz", rewatch: true }],
+    [0, { created_at: day("2026-11-02") }], [432999, { created_at: day("2025-01-31"), note: "", watched_with: "Jo" }],
+    [7, { created_at: day("2026-12-25") }], [35, { created_at: day("2026-12-25") }], [36, { created_at: day("2026-12-25") }],
+  ]),
+});
+test("a list goes into a link and comes out the same", () => {
+  const s = somebody(), link = packList(s), back = unpackList(link);
+  assert.match(link, /^[\w.-]+$/, "nothing in it that a chat app would change");
+  assert.match(link, /[0-9a-z]$/, "and nothing at the end that it would leave out");
+  assert.deepEqual([back.lists, back.watch, back.backlog], [s.lists, s.watch, s.backlog]);
+  assert.deepEqual(back.entries.get(12).details, { note: s.entries.get(12).note, watched_on: "2026-12-24", watched_where: "Theater", watched_with: "Zoë & Łukasz", rewatch: true });
+  assert.deepEqual([back.entries.get(0).details, back.entries.get(432999).details.watched_with], [null, "Jo"]);
+  for (const [id, e] of s.entries) assert.equal(new Date(back.entries.get(id).at).toISOString().slice(0, 10), e.created_at.slice(0, 10));
+});
+test("only a watchlist, or one film, is a list too", () => {
+  const none = { loved: [], fine: [], disliked: [] };
+  assert.deepEqual(unpackList(packList({ lists: none, entries: new Map(), watch: [3], backlog: [] })).watch, [3]);
+  assert.deepEqual(unpackList(packList({ lists: { ...none, fine: [35] }, entries: new Map(), watch: [], backlog: [] })).lists.fine, [35]);
+});
+test("a link that was cut off anywhere is noticed", () => {
+  const link = packList(somebody());
+  for (let n = 0; n < link.length; n++) assert.equal(unpackList(link.slice(0, n)), null, `${n} signs`);
+  const many = { lists: { loved: Array.from({ length: 40 }, (_, i) => i), fine: [], disliked: [] }, entries: new Map(), watch: [], backlog: [] };
+  assert.equal(unpackList(packList(many).slice(0, -1)), null, "the last sign too");
+});
+test("a link can't put anything odd into a list", () => {
+  const link = packList(somebody()), swap = (n, v) => link.split(".").map((p, i) => (i === n ? v : p)).join(".");
+  for (const bad of ["", "x", null, "2" + link.slice(1), swap(1, "c-c-9a3r"), swap(1, "<b>"), swap(1, "zzzzzz-0-1"), swap(6, "zz"), swap(7, "!!"), swap(8, "a")]) assert.equal(unpackList(bad), null, String(bad));
+  const rows = btoa(JSON.stringify([[0, "n".repeat(9000), "tomorrow", { a: 1 }, 5, "yes"], [99, "no such film"]]));
+  assert.deepEqual(unpackList(swap(7, rows)).entries.get(12).details, { note: "n".repeat(2000), watched_on: null, watched_where: "", watched_with: "", rewatch: true });
+  assert.deepEqual(unpackList("1.c.X.X.c-5.c.4b0.X.4").watch, [5], "a ranked film isn't on the watchlist as well");
+});
+test("the link in what somebody pasted", () => {
+  assert.equal(linkIn("My films on Movi. This link brings them back:\nhttps://ngcoding10.github.io/movi/#/keep/1.c.X.X.X.X.4b0.X.1 \nSent from my phone"), "1.c.X.X.X.X.4b0.X.1");
+  assert.deepEqual([linkIn("heat, alien"), linkIn(""), linkIn(null)], [null, null, null]);
+});

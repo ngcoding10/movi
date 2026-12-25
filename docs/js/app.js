@@ -34,7 +34,10 @@ const ROUTES = {
   feed: { auth: true, nav: "feed", render: (v) => renderFeed(v) },
   discover: { nav: "discover", light: () => !rankedIds().length, render: (v) => renderDiscover(v), early: (v) => renderDiscoverFrame(v), films: () => draw(current, true) },
   search: { nav: "search", light: () => true, render: (v, a, p) => renderSearch(v, p), early: (v, a, p) => renderSearch(v, p), films: () => fillSearch() },
-  lists: { keep: true, nav: "lists", render: (v, a) => renderLists(v, a[0] || (S.me || rankedIds().length || !S.watch.length ? "been" : "want")) },
+  lists: {
+    keep: true, nav: "lists", render: (v, a) => renderLists(v, a[0] || (S.me || rankedIds().length || !S.watch.length ? "been" : "want")),
+    early: (v) => { v.innerHTML = `<div class="list-head"><div><h1>My films</h1></div></div>${spinnerHTML()}`; }, films: () => draw(current, true),
+  },
   leaderboard: { nav: "leaderboard", render: (v) => renderLeaderboard(v), early: (v) => renderLeaderboard(v) },
   notifications: { auth: true, nav: "notifications", render: (v) => renderNotifications(v) },
   people: { auth: true, nav: "feed", render: (v) => renderPeople(v) },
@@ -45,6 +48,7 @@ const ROUTES = {
   night: later(() => import("./views/night.js"), "renderNight", "discover", "Movie night"),
   top: later(() => import("./views/top.js"), "renderTop", "discover", "A friend's list"),
   card: { ...later(() => import("./views/top.js"), "renderCard", "lists", "Share your films"), light: () => false },
+  keep: { ...later(() => import("./views/keep.js"), "renderKeep", "lists", "Keep your films"), keep: true },
   welcome: { guest: true, nav: "", light: () => true, render: (v) => renderWelcome(v), early: (v) => renderWelcome(v), films: () => fillWelcomeStage() },
   join: { nav: "", light: () => true, render: (v) => renderJoin(v) },
   trouble: { nav: "", light: () => true, render: (v) => { v.innerHTML = problemHTML({ code: "unavailable" }, { title: "Your account can't be reached right now", text: "Nothing is lost: your lists are in your account. You can search and browse films in the meantime.", extra: `<a class="btn" href="#/discover">Browse films</a>` }); } },
@@ -596,7 +600,7 @@ async function boot() {
   if (atHome && isNew() && (await Promise.race([refreshSession(), new Promise((r) => setTimeout(r, 4000))])) && isNew()) history.replaceState({ n: at }, "", "#/onboarding");
   booted = true;
   // Still on the screen drawn early, still signed out: finish it, and leave the rest (and anything typed) as it is.
-  if (early && early.raw === parse().raw && !signedIn() && !S.join) {
+  if (early && early.raw === parse().raw && !signedIn() && !S.join && !(S.trouble && ROUTES[early.name].keep)) {
     pageHash = parse().name === "film" ? "#/discover" : location.hash;
     renderShell(ROUTES[early.name].nav);
     if (filmIn(location.hash) != null) { current = null; await route(); } else await ROUTES[early.name].films?.();

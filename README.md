@@ -113,6 +113,7 @@ docs/
   js/title-poster.js  draws a poster for a film without artwork
   js/rank-flow.js     the ranking flow, "rank all" queue and quick-add search
   js/matcher.js       turns typed movie lists into films (local matching + AI in live mode)
+  js/listlink.js      the link that holds a visitor's whole list (#/keep), for when their browser deletes it
   js/play.js          Daily Five, movie night, share cards: what their links look like and what the browser remembers
   js/share.js         sends a link; js/card.js draws a share card; js/play-strip.js leads to all three
   js/variety.js       keeps suggestion rows fresh between visits
@@ -138,6 +139,7 @@ npm run e2e:torank                            # To rank: paste a list, review, a
 npm run e2e:catalogue                         # the big catalogue: search, saved films, pictures with and without ads, hostile data, missing files
 npm run e2e:load                              # opening at once on a second visit, without a connection, after a change to the site; long lists; thumbs
 npm run e2e:phone                             # the Back button, coming back to where you were, films that can't be loaded
+npm run e2e:keep                              # the link that brings a list back: after everything is gone, onto other films, by a member, cut in half
 npm run e2e:play                              # Daily Five, movie night and share cards: played by several people who only have each other's links
 npm run site                                  # links, sitemaps, structured data, film files, ads on and off again (no browser)
 npm run unit                                  # the merging and keeping of saves (no browser)

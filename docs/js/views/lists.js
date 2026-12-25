@@ -3,7 +3,7 @@ import { film, genres, genreNames, namesOf } from "../films.js";
 import { wordScore } from "../fuzzy.js";
 import { BUCKETS } from "../model.js";
 import { api } from "../api/index.js";
-import { S, myRows, rankedCount, scoreOf } from "../state.js";
+import { S, myRows, rankedCount, scoreOf, guestHas } from "../state.js";
 import { renderToRank } from "./torank.js";
 import { posterHTML, cardHTML, scoreHTML, emptyHTML, avatarHTML, nameHTML, spinnerHTML, problemHTML, thisDevice, drawInParts, goal, yearText, titleYear } from "../ui.js";
 
@@ -83,7 +83,7 @@ export async function renderLists(view, tab = "been") {
   if (!tabs[tab]) tab = "been";
   view.innerHTML = `<div class="list-head"><div><h1>${S.me ? "My lists" : "My films"}</h1></div>
       <div class="settings"><a class="btn sm" href="#/card">${ICON.share} Share top 10</a><button class="btn sm primary desktop-only" data-act="quick-add">${ICON.plus} Rank a film</button></div></div>
-    ${S.me ? "" : `<div class="banner guest-note">${ICON.lock}<span>Kept on this ${thisDevice()} only. <a href="#/welcome">Create a free account</a> to have your lists everywhere; they move along.</span></div>`}
+    ${S.me ? "" : `<div class="banner guest-note">${ICON.lock}<span>${guestHas() ? `Only in this browser, which may clear it after a week without a visit. <a href="#/keep">Get a link that brings it back</a> or <a href="#/welcome">create a free account</a>.` : `Films you add are kept on this ${thisDevice()} only. <a href="#/keep">Bring back a list</a> from a link you kept, or <a href="#/welcome">create a free account</a>.`}</span></div>`}
     <div class="seg big" role="tablist">${Object.entries(tabs).map(([k, v]) => `<a role="tab" class="${tab === k ? "on" : ""}" href="#/lists/${k}">${v}</a>`).join("")}</div>
     <div id="list-body"></div>`;
   const body = $("#list-body");

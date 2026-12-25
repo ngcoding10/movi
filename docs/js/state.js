@@ -231,47 +231,64 @@ export function clearSession({ gone = false } = {}) {
 export const canKeep = () => !!S.me || !(S.trouble || S.join);
 export const guestHas = () => (S.me ? 0 : rankedCount() + S.watch.length + S.backlog.length);
 
-// ---------- A visitor's lists, moved into their account ----------
-/** What a visitor kept in this browser, as counts, or null when there is nothing (or their account has it all). */
-export function guestThings() {
-  const d = applySteps(blank(), guestOps());
+// ---------- Lists from elsewhere, added to the ones here ----------
+/** What of these lists isn't in the ones on the screen: {d, ranked, watch, backlog}, or null when it is all there. */
+function newIn(d) {
   const ranked = ORDER.flatMap((b) => d.lists[b]).filter((id) => !scoreOf(id));
   const watch = d.watch.filter((w) => !isWatch(w.film_id) && !scoreOf(w.film_id));
   const backlog = d.backlog.filter((b) => !inBacklog(b.film_id) && !scoreOf(b.film_id));
   return ranked.length || watch.length || backlog.length ? { d, ranked, watch, backlog } : null;
 }
 /**
- * Adds them to the signed-in person's account, through the same steps as any other save. What the account already
- * holds stays exactly as it is: films it has ranked keep their place, and the others are spread between them.
+ * The steps that add them, like any other save. What is here already stays exactly as it is: films that are ranked
+ * keep their place, and the others are spread between them.
  */
+function stepsToAdd(g) {
+  const now = Date.now();
+  const ops = [];
+  for (const b of ORDER) {
+    const list = [...S.lists[b]];
+    const mine = g.d.lists[b].filter((id) => g.ranked.includes(id));
+    const space = list.length;
+    let last = -1;
+    mine.forEach((film, i) => {
+      const at = Math.min(list.length, Math.max(last + 1, Math.round((i / mine.length) * space) + i));
+      ops.push({ t: "rank", film, bucket: b, ...placeAt(list, at), at: Date.parse(g.d.entries.get(film)?.created_at) || now });
+      list.splice(at, 0, film);
+      last = at;
+      const patch = Object.fromEntries(Object.keys(NO_DETAILS).filter((k) => g.d.entries.get(film)?.[k]).map((k) => [k, g.d.entries.get(film)[k]]));
+      if (Object.keys(patch).length) ops.push({ t: "entry", film, patch });
+      if (isWatch(film)) ops.push({ t: "unwatch", film });
+      if (inBacklog(film)) ops.push({ t: "unbacklog", film });
+    });
+  }
+  for (const w of [...g.watch].reverse()) ops.push({ t: "watch", film: w.film_id, from: null, at: Date.parse(w.created_at) || now });
+  if (g.backlog.length) ops.push({ t: "backlog", films: g.backlog.map((b) => b.film_id), at: now });
+  return ops;
+}
+/** What a visitor kept in this browser and their account doesn't have, or null. */
+export const guestThings = () => newIn(applySteps(blank(), guestOps()));
+/** Moves it into the signed-in person's account. */
 export function moveGuestThings() {
   const g = guestThings();
-  if (g) {
-    const now = Date.now();
-    const ops = [];
-    for (const b of ORDER) {
-      const list = [...S.lists[b]];
-      const mine = g.d.lists[b].filter((id) => g.ranked.includes(id));
-      const space = list.length;
-      let last = -1;
-      mine.forEach((film, i) => {
-        const at = Math.min(list.length, Math.max(last + 1, Math.round((i / mine.length) * space) + i));
-        ops.push({ t: "rank", film, bucket: b, ...placeAt(list, at), at: Date.parse(g.d.entries.get(film)?.created_at) || now });
-        list.splice(at, 0, film);
-        last = at;
-        const patch = Object.fromEntries(Object.keys(NO_DETAILS).filter((k) => g.d.entries.get(film)?.[k]).map((k) => [k, g.d.entries.get(film)[k]]));
-        if (Object.keys(patch).length) ops.push({ t: "entry", film, patch });
-        if (isWatch(film)) ops.push({ t: "unwatch", film });
-        if (inBacklog(film)) ops.push({ t: "unbacklog", film });
-      });
-    }
-    for (const w of [...g.watch].reverse()) ops.push({ t: "watch", film: w.film_id, from: null, at: Date.parse(w.created_at) || now });
-    if (g.backlog.length) ops.push({ t: "backlog", films: g.backlog.map((b) => b.film_id), at: now });
-    forgetGuest();      // (first, in the same instant: it makes room where the browser's storage is nearly full)
-    record(ops);
-  } else forgetGuest();
+  const ops = g && stepsToAdd(g);
+  forgetGuest();      // (first, in the same instant: it makes room where the browser's storage is nearly full)
+  if (ops) record(ops);
   return g;
 }
+/** What of a list out of a link (listlink.js) isn't here yet, or null. */
+export function linkThings({ lists, entries, watch, backlog }) {
+  const at = Date.now();
+  const row = (film_id, i) => ({ film_id, created_at: iso(at - i) });
+  return newIn({
+    ...blank(), lists, watch: watch.map(row), backlog: backlog.map(row),
+    entries: new Map([...entries].map(([film_id, e]) => [film_id, { ...NO_DETAILS, ...e.details, film_id, created_at: iso(e.at) }])),
+  });
+}
+/** Adds it, to the account or to what this browser keeps. */
+export const addLinkThings = (g) => record(stepsToAdd(g));
+/** Everything they keep, for a link (listlink.js). */
+export const everything = () => ({ lists: S.lists, entries: S.entries, watch: S.watch.map((w) => w.film_id), backlog: S.backlog.map((b) => b.film_id) });
 
 export const signedIn = () => !!S.me;
 

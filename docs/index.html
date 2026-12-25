@@ -45,7 +45,7 @@
       add("modulepreload", "js/views/" + (m[1] === "card" ? "top" : m[1]) + ".js");
       add("modulepreload", "js/share.js");
       if (m[1] === "daily") add("preload", document.getElementById("start-films").getAttribute("data-daily"));
-    })(/^#\/(daily|night|top|card)\b/.exec(location.hash));
+    })(/^#\/(daily|night|top|card|keep)\b/.exec(location.hash));
   </script>
   <!-- Fonts are served from this site (fonts/fonts.css); those the first screen needs are fetched early. -->
   <link rel="preload" href="fonts/poppins-400-latin.woff2" as="font" type="font/woff2" crossorigin>

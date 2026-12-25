@@ -121,3 +121,5 @@ export const firstLetter = (s) => {
   const t = String(s || "").trim();
   return (letters ? [...letters.segment(t.slice(0, 40))][0]?.segment : [...t][0] || "")?.toUpperCase() || "";
 };
+/** What stands after #/keep/ in a text somebody pasted: a whole list, see listlink.js. */
+export const linkIn = (pasted) => /#\/keep\/([\w.-]+)/.exec(pasted || "")?.[1] || null;

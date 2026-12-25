@@ -1,5 +1,5 @@
 // "To rank": paste every movie you've watched, confirm the matches, then rank them whenever you like.
-import { $, esc, ICON, toast, timeAgo, debounce } from "../util.js";
+import { $, esc, ICON, toast, timeAgo, debounce, linkIn } from "../util.js";
 import { film } from "../films.js";
 import { searchAll } from "../tail.js";
 import { api } from "../api/index.js";
@@ -48,6 +48,9 @@ export async function runMatch() {
   const ta = $("#bulk-text");
   const text = ta?.value.trim();
   if (!text) { toast("Type at least one film"); ta?.focus(); return; }
+  // The link that holds a whole list (views/keep.js) fits in here too.
+  const link = linkIn(text);
+  if (link) { location.hash = `#/keep/${link}`; return; }
   draft = text;
   const box = $("#bulk-review");
   box.innerHTML = spinnerHTML("Finding films…");

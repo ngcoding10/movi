@@ -7,12 +7,13 @@
     "e2e:load": "node e2e-load.cjs",
     "e2e:phone": "node e2e-phone.cjs",
     "e2e:play": "node e2e-play.cjs",
+    "e2e:keep": "node e2e-keep.cjs",
     "e2e:demo": "node e2e-demo.cjs",
     "e2e:torank": "node e2e-torank.cjs",
     "e2e:catalogue": "node e2e-catalogue.cjs",
     "e2e:live": "node e2e-live.cjs",
     "site": "python3 site_check.py",
-    "test": "python3 site_check.py && node unit.mjs && node e2e-demo.cjs && node e2e-torank.cjs && node e2e-phone.cjs && node e2e-play.cjs && node e2e-load.cjs && node e2e-catalogue.cjs"
+    "test": "python3 site_check.py && node unit.mjs && node e2e-demo.cjs && node e2e-torank.cjs && node e2e-phone.cjs && node e2e-play.cjs && node e2e-keep.cjs && node e2e-load.cjs && node e2e-catalogue.cjs"
   },
   "devDependencies": {
     "playwright": "1.56.1"
