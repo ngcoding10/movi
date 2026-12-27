@@ -337,6 +337,18 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .bulk p { margin: 0 0 var(--space-3); max-width: var(--measure); }
 .bulk-text { min-height: 120px; font-size: 15px; }
 .bulk-acts { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-top: var(--space-3); }
+.bring { display: flex; align-items: center; gap: var(--space-3) var(--space-4); flex-wrap: wrap; margin-top: var(--space-4); padding: var(--space-3) 14px; border: 1.5px dashed var(--line-2); border-radius: var(--radius-l); transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
+.bring > span { flex: 1 1 260px; }
+.bring small { display: block; margin-top: 2px; color: var(--muted); }
+.bulk.dropping .bring { border-color: var(--accent-lt); background: var(--card-2); }
+.bulk.dropping * { pointer-events: none; }
+.brought { display: flex; flex-direction: column; gap: 10px; margin-top: var(--space-5); scroll-margin-block: 80px var(--space-5); }
+.brought h3, .brought p { margin: 0; }
+.brought-pics { display: grid; grid-template-columns: repeat(auto-fill, 64px); grid-template-rows: auto; grid-auto-rows: 0; gap: 0 10px; overflow: hidden; }
+.brought-pics .mposter { width: 64px; }
+.brought .mseries { align-items: center; font-size: 15px; min-height: 28px; }
+.brought summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); }
+.brought details p { margin-top: var(--space-2); }
 .review-head { display: flex; align-items: center; gap: 10px; margin: var(--space-5) 0 10px; flex-wrap: wrap; }
 .match-list { display: flex; flex-direction: column; gap: var(--space-2); }
 .match-row { display: grid; grid-template-columns: 48px 1fr auto; gap: 14px; align-items: start; padding: 10px var(--space-3); border-radius: var(--radius-l); background: var(--card-2); transition: opacity var(--dur-fast) var(--ease); }

@@ -50,9 +50,9 @@ export async function renderDiscover(view) {
     : n === 0
       ? `<div class="hero"><h1>Let's build your list, <em>${esc(me.display_name || me.username)}</em>.</h1>
           <p>Start with films you know well. Each takes a few seconds.</p>
-          <div class="row"><button class="btn primary" data-act="quick-add">${ICON.plus} Rank a film</button><a class="btn" href="#/lists/torank">${ICON.list} Paste a list</a></div></div>`
+          <div class="row"><button class="btn primary" data-act="quick-add">${ICON.plus} Rank a film</button><a class="btn" href="#/lists/torank">${ICON.list} Add a list</a></div></div>`
       : `<div class="hero compact"><div><h1>Discover</h1><p>${rankedCount()} ranked · ${avgScore().toFixed(1)} average</p></div>
-          <div class="row"><button class="btn primary desktop-only" data-act="quick-add">${ICON.plus} Rank a film</button>${S.backlog.length ? `<a class="btn" href="#/lists/torank">${ICON.list} ${S.backlog.length} to rank</a>` : `<a class="btn" href="#/lists/torank">${ICON.list} Paste a list</a>`}<a class="btn" href="#/together">${ICON.users} Watch together</a></div></div>`;
+          <div class="row"><button class="btn primary desktop-only" data-act="quick-add">${ICON.plus} Rank a film</button>${S.backlog.length ? `<a class="btn" href="#/lists/torank">${ICON.list} ${S.backlog.length} to rank</a>` : `<a class="btn" href="#/lists/torank">${ICON.list} Add a list</a>`}<a class="btn" href="#/together">${ICON.users} Watch together</a></div></div>`;
 
   beginPage();
   pickQuick();
@@ -63,7 +63,7 @@ export async function renderDiscover(view) {
     ${SEARCH_LINK}
     ${playStripHTML()}
     <section class="section quick" id="quick"></section>
-    ${n >= 3 ? sectionHTML("Recommended for you", "Based on your top genres", railHTML(recommendFor(18))) : ""}
+    ${n >= 3 ? sectionHTML("Recommended for you", "Based on what you ranked highest", railHTML(recommendFor(18))) : ""}
     <div id="friends-trending"></div>
     <div id="top-movi"></div>
     ${topLoved ? sectionHTML(`Because you loved ${esc(topLoved.title)}`, "", railHTML(similarFilms(topLoved, 16, { vary: true }))) : ""}

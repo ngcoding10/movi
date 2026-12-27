@@ -6,14 +6,13 @@ import { S, myRows, rankedIds, scoreOf, isWatch } from "../state.js";
 import { posterHTML, toFilm, scoreHTML, yearText, titleYear, emptyHTML, problemHTML } from "../ui.js";
 import { packFilms, unpackFilms, packName, unpackName, playName, yearToShow, sameOrder } from "../play.js";
 import { linkTo, myName, send, nameFieldHTML, bindNameField } from "../share.js";
-
-const watchedIn = (r) => new Date(r.watched_on ? `${r.watched_on}T12:00` : r.created_at).getFullYear();
+import { yearWatched } from "../model.js";
 
 /** What a card of theirs would hold: {title, ids, facts, kind}, or null with fewer than three films. */
 function cardOf(tab) {
   const all = myRows();
   if (tab === "top") return all.length < 3 ? null : { title: `My top ${Math.min(10, all.length)}`, ids: all.slice(0, 10).map((r) => r.film_id), facts: [], kind: "top" };
-  const rows = all.filter((r) => watchedIn(r) === Number(tab));
+  const rows = all.filter((r) => yearWatched(r) === Number(tab));
   if (rows.length < 3) return null;
   const count = new Map();
   rows.forEach((r) => genreNames(film(r.film_id)).forEach((g) => count.set(g, (count.get(g) || 0) + 1)));
@@ -32,7 +31,7 @@ export async function renderCard(view, args = []) {
   const card = cardOf(tab);
   const seg = `<div class="seg big" role="tablist">${tabs.map(([k, label]) => `<a role="tab" class="${tab === k ? "on" : ""}" href="#/card/${k}">${label}</a>`).join("")}</div>`;
   if (!card) {
-    const n = tab === "top" ? rankedIds().length : myRows().filter((r) => watchedIn(r) === Number(year)).length;
+    const n = tab === "top" ? rankedIds().length : myRows().filter((r) => yearWatched(r) === Number(year)).length;
     view.innerHTML = `<div class="play"><div class="play-head"><h1>Share your films</h1></div>${seg}${emptyHTML({ title: n ? `${3 - n} more to go` : tab === "top" ? "Rank three films first" : `Nothing ranked in ${year} yet`, text: "Three films are enough for a card.", action: `<button class="btn primary" data-act="quick-add">${ICON.plus} Rank a film</button>` })}</div>`;
     return;
   }

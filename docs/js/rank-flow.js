@@ -233,7 +233,7 @@ export function quickAdd() {
   const dlg = openModal(`<h2 class="dlg-title">Rank a film</h2>
     <div class="searchbar">${ICON.search}<input id="qa" type="search" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Search films to rank" placeholder="Search ${filmCount().toLocaleString()} films" autocomplete="off"></div>
     <div class="qa-results" id="qa-results"></div>
-    <a class="qa-bulk" href="#/lists/torank" data-act="modal-close-nav">${ICON.list}<span><b>Paste a list</b><small>Add many films at once, rank them later</small></span>${ICON.chevron}</a>`, { wide: true });
+    <a class="qa-bulk" href="#/lists/torank" data-act="modal-close-nav">${ICON.list}<span><b>Add a list</b><small>Paste it, or bring it from Letterboxd or IMDb</small></span>${ICON.chevron}</a>`, { wide: true });
   const input = dlg.querySelector("#qa");
   const out = dlg.querySelector("#qa-results");
   // Before typing: a fresh, personalized set every time the box opens (and on Shuffle).

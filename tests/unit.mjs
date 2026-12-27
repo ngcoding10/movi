@@ -291,3 +291,67 @@ test("a genre few films have counts for more than one that most have", () => {
   assert.equal(likeness(seed, f("Nothing", [3]), w), null);
   assert.ok(Number.isFinite(likeness(f("No year", [0], 5, 0), seed, w)));
 });
+
+// ---------- The year a film counts for ----------
+const { yearWatched, goalProgress } = await import("../docs/js/model.js");
+test("a film watched on New Year's Day counts for the new year, wherever they are", () => {
+  const was = process.env.TZ;
+  for (const zone of ["America/Los_Angeles", "UTC", "Asia/Tokyo", "Pacific/Auckland"]) {
+    process.env.TZ = zone;
+    assert.equal(yearWatched({ watched_on: "2027-01-01", created_at: "2026-05-05T10:00:00Z" }), 2027, zone);
+    assert.equal(yearWatched({ watched_on: "2026-12-31", created_at: "2027-01-02T10:00:00Z" }), 2026, zone);
+    const first = `${new Date().getFullYear()}-01-01`;
+    assert.equal(goalProgress([{ watched_on: first, created_at: `${first}T12:00:00Z` }], 10).done, 1, zone);
+  }
+  process.env.TZ = "America/New_York";
+  assert.equal(yearWatched({ watched_on: null, created_at: "2027-01-01T02:00:00Z" }), 2026, "without a date: by their clock when it was ranked");
+  if (was === undefined) delete process.env.TZ; else process.env.TZ = was;
+});
+
+// ---------- A file from Letterboxd or IMDb ----------
+const { parseCsv, isExport, readTable, readText, readFiles } = await import("../docs/js/bring.js");
+const { deflateRawSync } = await import("node:zlib");
+/** A ZIP as Letterboxd makes it: [[name, text], ...]. */
+function zip(files, how = 8) {
+  const parts = [], list = [];
+  let at = 0;
+  for (const [name, text] of files) {
+    const n = Buffer.from(name), raw = Buffer.from(text), data = how ? deflateRawSync(raw) : raw;
+    const head = Buffer.alloc(30), row = Buffer.alloc(46);
+    head.writeUInt32LE(0x04034b50, 0); head.writeUInt16LE(how, 8); head.writeUInt32LE(data.length, 18); head.writeUInt32LE(raw.length, 22); head.writeUInt16LE(n.length, 26);
+    row.writeUInt32LE(0x02014b50, 0); row.writeUInt16LE(how, 10); row.writeUInt32LE(data.length, 20); row.writeUInt32LE(raw.length, 24); row.writeUInt16LE(n.length, 28); row.writeUInt32LE(at, 42);
+    parts.push(head, n, data); list.push(row, n);
+    at += 30 + n.length + data.length;
+  }
+  const end = Buffer.alloc(22), toc = Buffer.concat(list);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(toc.length, 12); end.writeUInt32LE(at, 16);
+  return Buffer.concat([...parts, toc, end]);
+}
+const H = "Date,Name,Year,Letterboxd URI";
+test("CSV as spreadsheets write it", () => {
+  assert.deepEqual(parseCsv('a,"b, ""c""",\r\n"two\nlines",2,3\n\n'), [["a", 'b, "c"', ""], ["two\nlines", "2", "3"]]);
+  assert.deepEqual(parseCsv(""), []);
+});
+test("such a file is told from a list somebody typed", () => {
+  assert.ok(isExport(`${H}\n2021-03-01,Parasite,2019,https://boxd.it/hTha`));
+  assert.ok(isExport("\uFEFFConst,Your Rating,Date Rated,Title,Original Title,URL,Title Type,Year\n"));
+  for (const t of ["karate kid, star wars 1, harry potter", "The Good, the Bad and the Ugly", "Date Movie, Name of the Rose", "Parasite\nHeat", ""]) assert.ok(!isExport(t), t);
+});
+test("IMDb's file: films only, with the rating and the original title", () => {
+  const t = readTable('Const,Your Rating,Date Rated,Title,Original Title,URL,Title Type,Year\ntt1,9,2020-01-01,Amélie,Le fabuleux destin,u,Movie,2001\ntt2,10,2020-01-01,Breaking Bad,Breaking Bad,u,TV Series,2008\n', "ratings.csv");
+  assert.deepEqual(t, { from: "IMDb", want: false, films: [{ title: "Amélie", other: "Le fabuleux destin", year: 2001, rating: 9 }], skipped: 1 });
+  assert.equal(readTable("a,b\n1,2"), null);
+});
+test("Letterboxd's ZIP: seen and to see, each film once, nothing deleted", async () => {
+  const files = [["watched.csv", `${H}\n2021-03-01,Parasite,2019,x\n2021-03-02,"Crouching Tiger, Hidden Dragon",2000,x\n`], ["ratings.csv", `${H},Rating\n2021-03-01,Parasite,2019,x,4.5\n`],
+    ["watchlist.csv", `${H}\n2021-03-01,Heat,1995,x\n2021-03-01,Parasite,2019,x\n`], ["deleted/diary.csv", `${H}\n2021-03-01,Cats,2019,x\n`], ["lists/worst.csv", `${H}\n2021-03-01,Cats,2019,x\n`], ["profile.csv", "a,b\n1,2"]];
+  for (const how of [8, 0]) {
+    const got = await readFiles([new File([zip(files, how)], "letterboxd.zip")]);
+    assert.equal(got.from, "Letterboxd");
+    assert.deepEqual(got.seen.map((f) => [f.title, f.year, f.rating]), [["Parasite", 2019, 4.5], ["Crouching Tiger, Hidden Dragon", 2000, 0]]);
+    assert.deepEqual(got.want.map((f) => f.title), ["Heat"], "what they have seen by now is no wish any more");
+  }
+  assert.equal(readText(`${H}\n2021-03-01,Heat,1995,x`).seen.length, 1);
+  await assert.rejects(readFiles([new File(["a,b\n1,2"], "notes.csv")]), /No list of films/);
+  await assert.rejects(readFiles([new File([Buffer.concat([Buffer.from("PK\x03\x04"), Buffer.alloc(60)])], "broken.zip")]), /ZIP/);
+});

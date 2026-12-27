@@ -102,6 +102,10 @@ def main():
     daily = json.loads((DOCS / "data" / "daily.json").read_text(encoding="utf-8"))
     tens = [*daily["days"], *daily["special"].values()]
     ok(len(daily["days"]) % 7 == 0 and all(len(t) == 10 == len(set(t)) and all(0 <= i < len(films["films"]) for i in t) for t in tens), f"the Daily Five has ten different core films for each of its {len(daily['days'])} days")
+    near = json.loads((DOCS / "data" / "similar.json").read_text(encoding="utf-8"))
+    signs = {c: i for i, c in enumerate([chr(c) for c in range(33, 127) if chr(c) not in '"\\'] + [" "])}
+    at = [signs[near["go"][i]] * 93 + signs[near["go"][i + 1]] for i in range(0, len(near["go"]), 2)]
+    ok(len(at) == near["each"] * len(near["ids"]) and max(at) < len(near["ids"]) == len(set(near["ids"])) and all(0 <= i < len(films["films"]) for i in near["ids"]), f"similar.json: {len(near['ids'])} core films with {near['each']} others each")
 
     # what search engines read
     index = {p: g for p, g in pages.items() if g.meta.get("robots") != "noindex"}

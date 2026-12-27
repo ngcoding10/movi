@@ -1,6 +1,7 @@
 import { norm } from "./util.js";
 import { DATA_VERSION, SIZE } from "./data-version.js";
 import { createFuzzyIndex } from "./fuzzy.js";
+import { byInitials, joinedIn, sequel } from "./meant.js";
 
 // Versioned URLs: the browser may reuse its copy without asking the server, until the data changes.
 const dataUrl = (path) => fetch(`data/${path}${path.includes("?") ? "&" : "?"}v=${DATA_VERSION}`, { cache: "force-cache" });
@@ -229,6 +230,22 @@ export function artwork(f, size = "m") {
   return f.art ? { kind: f.art[0] === "p" ? "poster" : "picture", url: commonsUrl(f.art, size) } : null;
 }
 
+// ---------- Films that go together ----------
+// For the best-known films, worked out beforehand from who made them, where, and what they are about (tools/build_similar.py).
+let goes = null, asking = null;
+/** Resolves when it is here or can't be had; never rejects. */
+export function loadSimilar() {
+  return (asking ||= dataFile("similar.json").then((d) => { goes = { ...d, at: new Map(d.ids.map((id, i) => [id, i])) }; }, () => { asking = null; }));
+}
+const digit = (c) => { const n = c.charCodeAt(0); return n === 32 ? 92 : n - 33 - (n > 34) - (n > 92); };       // (ALPHABET there)
+/** Ids of the films that go with this one, closest first; null when that isn't known. */
+export function similar(id) {
+  const at = goes?.at.get(id);
+  if (at === undefined) return null;
+  const from = at * goes.each * 2;
+  return Array.from({ length: goes.each }, (_, i) => goes.ids[digit(goes.go[from + 2 * i]) * 93 + digit(goes.go[from + 2 * i + 1])]);
+}
+
 // ---------- Details ----------
 /** For a link to a film: asks for its files before anything else is ready. */
 export function fetchAhead(id) {
@@ -345,9 +362,15 @@ export function fuzzyFilms(q, { limit = 20, filter = null } = {}) {
   const hits = fuzzyIndex().flatMap((part) => part.search(text, { limit: most, filter }))
     .sort((a, b) => band(b.score) - band(a.score) || b.item.pop - a.item.pop || b.score - a.score);
   const films = hits.slice(0, most).map((h) => h.item);
-  if (years.length) films.sort((a, b) => years.includes(b.year) - years.includes(a.year));
+  // (2049 may be in the title rather than the year it came out.)
+  const fits = (f) => years.includes(f.year) || years.some((y) => ` ${f.n} `.includes(` ${y} `));
+  if (years.length) films.sort((a, b) => fits(b) - fits(a));
   return films.slice(0, limit);
 }
+
+// How much each kind of fit weighs against how well known a film is (0 to 100): somebody who types "django" means Django
+// Unchained rather than the Django of 1966, but "z" is Z, not everything that begins with that letter.
+const WEIGHT = [0, 8, 20, 80], BEGINS_IN_WHOLE_WORDS = 45;
 
 /**
  * The core films that match, best first. tail.js adds the matches from the rest of the catalogue.
@@ -357,30 +380,50 @@ export function searchFilms({ q = "", genre = "", decade = "", sort = "pop", exc
   const tokens = norm(q).split(" ").filter(Boolean);
   const years = tokens.filter((t) => YEAR.test(t)).map(Number);
   const words = tokens.filter((t) => !YEAR.test(t));
+  const phrase = words.join(" ");
   const g = genre ? DB.genres.indexOf(genre) : -1;
   const dec = decade ? Number(decade) : null;
   const out = [];
+  let clear = false;      // a well-known film's name begins with what was typed
+  const allowed = (f) => !(exclude && exclude.has(f.id)) && (g < 0 || f.g.includes(g)) && (dec === null || (f.year >= dec && f.year < dec + 10));
   // Typed in another alphabet: the core only knows Latin names, tail.js finds the film by its original title.
   if (q.trim() && !tokens.length) return out;
   for (const f of DB.byPop) {
-    if (exclude && exclude.has(f.id)) continue;
-    if (g >= 0 && !f.g.includes(g)) continue;
-    if (dec !== null && (f.year < dec || f.year >= dec + 10)) continue;
-    let rel = 0;
+    if (!allowed(f)) continue;
+    let rel = 0, fit = f.pop;
     if (years.length) {
       const titleHasYear = years.every((y) => ` ${f.n} `.includes(` ${y} `));
       if (!years.includes(f.year) && !titleHasYear) continue;
-      if (titleHasYear) rel += 2;
+      if (titleHasYear) { rel += 2; fit += 80; }
     }
     if (words.length) {
       const best = relevance(namesOf(f), words);
       if (best < 0) continue;
       rel += best;
+      fit += best === 2 && namesOf(f).some((n) => n.startsWith(`${phrase} `)) ? BEGINS_IN_WHOLE_WORDS : WEIGHT[best];
+      if (best > 1 && f.pop >= 40) clear = true;
     }
-    out.push([rel, f]);
+    out.push([rel, f, fit]);
+  }
+  // Not a title but what people call it goes first: "alien 2", "lotr", "diehard".
+  if (words.length) {
+    const next = out.some(([, f]) => f.pop >= 40 && namesOf(f).includes(phrase)) ? null : sequel(words);
+    let meant = next ? [next] : !clear && words.length === 1 ? byInitials(phrase) : [];
+    let how = () => 0;
+    if (!clear && !meant.length && out.length < FEW) {
+      const has = joinedIn(words), letters = words.join("");
+      meant = DB.byPop.filter((f) => namesOf(f).some(has));
+      how = (f) => Math.max(...namesOf(f).map((n) => { const x = n.replace(/ /g, ""); return x === letters ? 2 : x.startsWith(letters) ? 1 : 0; }));
+    }
+    meant = new Set(meant.filter((f) => allowed(f) && (!years.length || years.includes(f.year))));
+    if (meant.size) {
+      const others = out.filter(([, f]) => !meant.has(f));
+      out.length = 0;
+      out.push(...[...meant].map((f) => [9 + how(f), f, 1000 * (1 + how(f)) + f.pop]), ...others);
+    }
   }
   const sorters = {
-    pop: (a, b) => b[0] - a[0] || b[1].pop - a[1].pop || a[1].id - b[1].id,
+    pop: (a, b) => b[2] - a[2] || a[1].id - b[1].id,
     new: (a, b) => b[0] - a[0] || b[1].year - a[1].year || b[1].pop - a[1].pop || a[1].id - b[1].id,
     old: (a, b) => b[0] - a[0] || a[1].year - b[1].year || b[1].pop - a[1].pop || a[1].id - b[1].id,
     az: (a, b) => a[1].n.localeCompare(b[1].n),
@@ -393,7 +436,7 @@ export function searchFilms({ q = "", genre = "", decade = "", sort = "pop", exc
   const have = new Set(found.map((f) => f.id));
   const near = fuzzyFilms(q, {
     limit: 30,
-    filter: (f) => !have.has(f.id) && !(exclude && exclude.has(f.id)) && (g < 0 || f.g.includes(g)) && (dec === null || (f.year >= dec && f.year < dec + 10)),
+    filter: (f) => !have.has(f.id) && allowed(f),
   });
   return found.concat(near);
 }

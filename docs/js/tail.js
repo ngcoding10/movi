@@ -140,11 +140,11 @@ export function searchAll(opts, show) {
   return () => { live = false; };
 }
 
-/** Films in the tail with exactly this title (and year, give or take one), best known first. [] when unreachable. */
-export async function tailByTitle(title, year = 0) {
+/** Films in the tail with exactly this title (and year, give or take one), best known first. [] when unreachable, unless that has to be known (`strict`). */
+export async function tailByTitle(title, year = 0, strict = false) {
   const n = fold(title);
   try {
     const found = (await searchTail({ q: title })).filter((f) => fold(f.title) === n || namesOf(f).includes(norm(title)));
     return year ? found.filter((f) => f.year && Math.abs(f.year - year) <= 1) : found;
-  } catch { return []; }
+  } catch (e) { if (strict) throw e; return []; }
 }

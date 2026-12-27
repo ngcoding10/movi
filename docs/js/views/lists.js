@@ -1,7 +1,7 @@
 import { $, esc, ICON, norm, timeAgo } from "../util.js";
 import { film, genres, genreNames, namesOf } from "../films.js";
 import { wordScore } from "../fuzzy.js";
-import { BUCKETS } from "../model.js";
+import { BUCKETS, yearWatched } from "../model.js";
 import { api } from "../api/index.js";
 import { S, myRows, rankedCount, scoreOf, guestHas } from "../state.js";
 import { renderToRank } from "./torank.js";
@@ -35,7 +35,7 @@ export function filterRows(rows, Q) {
     if (Q.bucket !== "all" && r.bucket !== Q.bucket) return false;
     if (g >= 0 && !f.g.includes(g)) return false;
     if (Q.decade && Math.floor(f.year / 10) * 10 !== Number(Q.decade)) return false;
-    if (Q.year && new Date(r.watched_on || r.created_at).getFullYear() !== Number(Q.year)) return false;
+    if (Q.year && yearWatched(r) !== Number(Q.year)) return false;
     if (!fits(f)) return false;
     return true;
   });
@@ -51,7 +51,7 @@ export function filterRows(rows, Q) {
 
 export function listControlsHTML(rows, Q, id = "lc") {
   const decs = [...new Set(rows.map((r) => Math.floor(film(r.film_id).year / 10) * 10).filter(Boolean))].sort((a, b) => b - a);
-  const years = [...new Set(rows.map((r) => new Date(r.watched_on || r.created_at).getFullYear()))].sort((a, b) => b - a);
+  const years = [...new Set(rows.map(yearWatched))].sort((a, b) => b - a);
   const gs = [...new Set(rows.flatMap((r) => genreNames(film(r.film_id))))].sort();
   const counts = { all: rows.length, loved: 0, fine: 0, disliked: 0 };
   rows.forEach((r) => counts[r.bucket]++);
@@ -92,7 +92,7 @@ export async function renderLists(view, tab = "been") {
   if (tab === "recs") return renderRecs(body);
   const rows = myRows();
   if (!rows.length) {
-    body.innerHTML = emptyHTML({ title: "Your list is empty", text: "Films you rank land here with a score.", action: `<div class="row-c"><button class="btn primary" data-act="quick-add">${ICON.plus} Rank a film</button><a class="btn" href="#/lists/torank">Paste a list</a></div>` });
+    body.innerHTML = emptyHTML({ title: "Your list is empty", text: "Films you rank land here with a score.", action: `<div class="row-c"><button class="btn primary" data-act="quick-add">${ICON.plus} Rank a film</button><a class="btn" href="#/lists/torank">Add a list</a></div>` });
     return;
   }
   body.innerHTML = listControlsHTML(rows, LQ) + `<div class="rows" id="rows"></div>`;

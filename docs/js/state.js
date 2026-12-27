@@ -4,7 +4,7 @@ import { api, markSession } from "./api/index.js";
 import { ORDER, scoreFor, listsFromRows, tasteMatch } from "./model.js";
 import { applyListOps, placeAt } from "./ops.js";
 import { openOutbox, closeOutbox, forgetOutbox, keep, waitingOps, opId, readCopy, writeCopy, dropCopy, guestOps, keepGuest, forgetGuest } from "./saves.js";
-import { ensureFilms } from "./films.js";
+import { ensureFilms, loadSimilar } from "./films.js";
 import { toast } from "./util.js";
 
 const blankLists = () => ({ loved: [], fine: [], disliked: [] });
@@ -83,6 +83,7 @@ addEventListener("pagehide", () => { if (copyTimer) writeCopyNow(); });
 /** Shows these lists, with whatever the account doesn't have yet on top. Resolves to whether anything looks different. */
 async function show(d) {
   applySteps(d, waitingOps(d.me.id));
+  if (d.lists.loved.length) loadSimilar();        // (Discover will suggest films; it is here before the catalogue is)
   await ensureFilms(filmsIn(d));
   const before = S.me ? JSON.stringify(copyOf()) : "";
   const first = S.me?.id !== d.me.id;
@@ -222,6 +223,7 @@ export function clearSession({ gone = false } = {}) {
   S.skip = readSkip();
   applySteps(S, guestOps());
   const ids = filmsIn(S);
+  if (S.lists.loved.length) loadSimilar();
   if (ids.length) ensureFilms(ids).then(() => { if (!S.me) say("movi:films"); });
   return null;
 }
@@ -376,6 +378,13 @@ export function addWatch(id, fromUser = null) {
   record([{ t: "watch", film: id, from: fromUser, at: Date.now() }]);
   post("want", id);
 }
+/** Many at once, from another site: nothing about them in the feed. The first one ends up on top. */
+export function addWatchlist(ids) {
+  const have = new Set(S.watch.map((w) => w.film_id)), at = Date.now();
+  const fresh = [...new Set(ids)].filter((id) => !have.has(id)).slice(0, Math.max(0, LIST_MAX - have.size));
+  if (fresh.length) record(fresh.map((film, i) => ({ t: "watch", film, from: null, at: at - i })).reverse());
+  return fresh.length;
+}
 export function removeWatch(id) {
   if (isWatch(id)) record([{ t: "unwatch", film: id }]);
 }
@@ -442,8 +451,10 @@ export async function updateMe(patch) {
 
 export const inBacklog = (id) => S.backlog.some((b) => b.film_id === id);
 
+export const LIST_MAX = 5000;       // what the database takes in one list
 export function addBacklog(ids) {
-  const fresh = [...new Set(ids)].filter((id) => !inBacklog(id) && !scoreOf(id));
+  const have = new Set(S.backlog.map((b) => b.film_id));
+  const fresh = [...new Set(ids)].filter((id) => !have.has(id) && !scoreOf(id)).slice(0, Math.max(0, LIST_MAX - have.size));
   if (fresh.length) record([{ t: "backlog", films: fresh, at: Date.now() }]);
   return fresh.length;
 }

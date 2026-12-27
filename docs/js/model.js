@@ -112,6 +112,36 @@ export function likeness(seed, f, weights) {
   return like * 10 + f.pop / 25 - (seed.year && f.year ? Math.abs(f.year - seed.year) / 20 : 0) + (like > 0.35 && sameSeries(seed.title, f.title) ? 3 : 0);
 }
 
+/**
+ * These films by how well they suit somebody with this ranking (best first): [[score, film]]. What counts is how close a
+ * film comes to the ones they loved most, then what they usually make of its genres, then how well known it is.
+ * `similar(id)`: the films that go with one, closest first, or null (films.js).
+ */
+export function suited(rows, films, names, similar = () => null) {
+  const weights = genreWeights(films, names);
+  const loved = [...rows].filter((r) => Number(r.score) >= 6.5).sort((a, b) => b.score - a.score).slice(0, 12).map((r) => film(r.film_id)).filter((f) => f.g.length);
+  const near = loved.map((f) => { const ids = similar(f.id); return ids && new Map(ids.map((id, i) => [id, i / ids.length])); });
+  // The average they give a genre, between -1 and 1. Drawn towards the middle while they have ranked few films of it.
+  const sum = new Array(names.length).fill(0), n = new Array(names.length).fill(3);
+  for (const r of rows) for (const g of film(r.film_id).g) { sum[g] += (Number(r.score) - 5) / 5; n[g]++; }
+  const out = [];
+  for (const f of films) {
+    if (!f.g.length) continue;
+    let w = 0, taste = 0;
+    for (const g of f.g) { w += weights[g]; taste += weights[g] * sum[g] / n[g]; }
+    // The three it is most like: one that shares a little with everything they love suits nobody in particular.
+    let a = 0, b = 0, c = 0;
+    for (let i = 0; i < loved.length; i++) {
+      // Sharing genres counts for less than being known to go together.
+      const place = near[i]?.get(f.id);
+      const x = place !== undefined ? 16 - 5 * place : (likeness(loved[i], f, weights) ?? 0) * (near[i] ? 0.7 : 1);
+      if (x > a) { c = b; b = a; a = x; } else if (x > b) { c = b; b = x; } else if (x > c) c = x;
+    }
+    out.push([(a * 3 + b * 2 + c) / 6 + 4 * taste / w + f.pop / 50, f]);
+  }
+  return out.sort((x, y) => y[0] - x[0]);
+}
+
 export function tasteStats(rows) {
   const stats = new Map();
   for (const r of rows) {
@@ -163,9 +193,12 @@ export function streaks(rows) {
   return { current: cur, longest, activeThisWeek: weeks.has(now) };
 }
 
+/** The year a film counts for. A date without a time is taken as written: read as a moment it is midnight in London, still the day before in America. */
+export const yearWatched = (r) => (r.watched_on ? Number(r.watched_on.slice(0, 4)) : new Date(r.created_at).getFullYear());
+
 export function goalProgress(rows, goal) {
   const year = new Date().getFullYear();
-  const done = rows.filter((r) => new Date(r.watched_on || r.created_at).getFullYear() === year).length;
+  const done = rows.filter((r) => yearWatched(r) === year).length;
   return { year, done, goal, pct: Math.min(100, Math.round((done / goal) * 100)) };
 }
 

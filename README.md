@@ -112,7 +112,9 @@ docs/
   js/offline.js       starts sw.js, and says when a new version of the site is there
   js/title-poster.js  draws a poster for a film without artwork
   js/rank-flow.js     the ranking flow, "rank all" queue and quick-add search
-  js/matcher.js       turns typed movie lists into films (local matching + AI in live mode)
+  js/matcher.js       turns typed movie lists into films (local matching; in live mode the AI gets the lines that are unclear)
+  js/meant.js         what people call a film: "lotr", "alien 2", "diehard"
+  js/bring.js         reads the file somebody exported from Letterboxd or IMDb, in the browser; it isn't sent anywhere
   js/listlink.js      the link that holds a visitor's whole list (#/keep), for when their browser deletes it
   js/play.js          Daily Five, movie night, share cards: what their links look like and what the browser remembers
   js/share.js         sends a link; js/card.js draws a share card; js/play-strip.js leads to all three
@@ -138,6 +140,7 @@ cd tests && npm install
 npm run e2e:demo                              # full demo-mode walkthrough in a browser
 npm run e2e:torank                            # To rank: paste a list, review, add a series, rank the queue
 npm run e2e:computer                          # on a computer: searches in the address, films in their own tab, titles, keys, rows with a mouse
+npm run e2e:bring                             # a list from Letterboxd or IMDb, films by what people call them, suggestions, New Year's Day
 npm run e2e:catalogue                         # the big catalogue: search, saved films, pictures with and without ads, hostile data, missing files
 npm run e2e:load                              # opening at once on a second visit, without a connection, after a change to the site; long lists; thumbs
 npm run e2e:phone                             # the Back button, coming back to where you were, films that can't be loaded
@@ -165,6 +168,10 @@ The list pages (`docs/lists`) and guides (`docs/guides`) are built; edit the tex
 
 - `tools/build_daily.py`: the films of the Daily Five, a year of days (`docs/data/daily.json`). Links that friends sent name a day, so building it again changes what an old link shows
 - `tools/build_links.py` and `tests/link_pictures.cjs`: `daily.html`, `night.html` and `top.html`, which give a link its title and picture in a chat, and those pictures
+
+## Films that go together
+
+- `tools/build_similar.py`: which films go with each of the 4,500 best-known ones (`docs/data/similar.json`), from director, cast, country, description and genre. "More like this", "Because you loved" and "Recommended for you" use it; for other films they go by genre. Needs numpy. Run it after `build_catalogue.py`
 
 ## The film database
 

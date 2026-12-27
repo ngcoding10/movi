@@ -346,7 +346,7 @@ export async function renderOnboarding(view) {
     view.innerHTML = `<div class="ob">${steps}
       <h1>Rank 3 films you've seen</h1>
       <p class="muted">${n ? `<b>${Math.min(n, 3)} of 3 done</b>` : "Pick ones you know well."}</p>
-      <div class="row-c"><button class="btn" data-act="quick-add">${ICON.search} Search</button><a class="btn" href="#/lists/torank">${ICON.list} Paste a list</a><button class="btn" data-act="ob-shuffle">${ICON.repeat} Shuffle</button>${n >= 3 ? `<button class="btn primary" data-act="ob-next">Next ${ICON.chevron}</button>` : `<button class="btn ghost" data-act="ob-next">Skip</button>`}</div>
+      <div class="row-c"><button class="btn" data-act="quick-add">${ICON.search} Search</button><a class="btn" href="#/lists/torank">${ICON.list} Add a list</a><button class="btn" data-act="ob-shuffle">${ICON.repeat} Shuffle</button>${n >= 3 ? `<button class="btn primary" data-act="ob-next">Next ${ICON.chevron}</button>` : `<button class="btn ghost" data-act="ob-next">Skip</button>`}</div>
       <div class="grid quick mt-5">${picks.map((f) => cardHTML(f, { acts: `<div class="acts"><button data-act="rank" data-id="${f.id}">Rank</button><button data-act="skip" data-id="${f.id}">Skip</button></div>` })).join("")}</div></div>`;
     return;
   }

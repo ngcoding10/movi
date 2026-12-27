@@ -1,7 +1,7 @@
 import { $, esc, ICON, toast, copyText, today } from "./util.js";
-import { film, isFilmId, ensureFilms, details, wikipediaSummary, genreNames, genres, artwork, allFilms } from "./films.js";
+import { film, isFilmId, ensureFilms, details, wikipediaSummary, genreNames, genres, artwork, allFilms, similar, loadSimilar } from "./films.js";
 import { posterGround } from "./title-poster.js";
-import { BUCKETS, recScore, genreAffinity, genreWeights, likeness } from "./model.js";
+import { BUCKETS, recScore, genreWeights, likeness, suited } from "./model.js";
 import { api } from "./api/index.js";
 import { sample, softmax } from "./variety.js";
 import { S, scoreOf, isWatch, rankedCount, followingIds, loadFriendRows, friendRowsFor, myRows, updateDetails, rankedIds } from "./state.js";
@@ -13,32 +13,25 @@ let current = null;
 
 export function similarFilms(seed, limit = 14, { vary = false } = {}) {
   const taken = new Set([seed.id, ...rankedIds(), ...S.skip]);
-  const out = [];
-  const films = allFilms().slice(0, 6000);
-  const weights = genreWeights(films, genres());
+  // First the ones known to go with it, then by genre.
+  const out = (similar(seed.id) || []).filter((id) => !taken.has(id) && isHere(id)).map((id, i) => [16 - i / 4, film(id)]);
+  out.forEach(([, f]) => taken.add(f.id));
+  const films = allFilms().slice(0, 6000), weights = genreWeights(films, genres()), rest = [];
   for (const f of films) {
     if (taken.has(f.id)) continue;
     const like = likeness(seed, f, weights);
-    if (like != null) out.push([like, f]);
+    if (like != null) rest.push([out.length ? like * 0.7 : like, f]);
   }
-  out.sort((a, b) => b[0] - a[0]);
-  if (vary) return sample(softmax(out.slice(0, limit * 4), 1), limit);
+  out.push(...rest.sort((a, b) => b[0] - a[0]).slice(0, limit * 4));
+  if (vary) return sample(softmax(out, 1), limit);
   return out.slice(0, limit).map((x) => x[1]);
 }
+const isHere = (id) => !film(id)?.missing;
 
 export function recommendFor(limit = 18) {
-  const rows = myRows();
-  const aff = genreAffinity(rows, 64);
-  const taken = new Set([...rankedIds(), ...S.skip, ...S.watch.map((w) => w.film_id)]);
-  const films = allFilms();
-  const out = [];
-  for (let i = 0; i < Math.min(films.length, 6000); i++) {
-    const f = films[i];
-    if (taken.has(f.id) || !f.g.length) continue;
-    out.push([f.pop / 20 + f.g.reduce((t, g) => t + aff[g], 0) / Math.sqrt(f.g.length), f]);
-  }
-  out.sort((a, b) => b[0] - a[0]);
-  return sample(softmax(out.slice(0, limit * 10)), limit);
+  const taken = new Set([...rankedIds(), ...S.skip, ...S.watch.map((w) => w.film_id), ...S.backlog.map((b) => b.film_id)]);
+  const films = allFilms().slice(0, 4500).filter((f) => !taken.has(f.id));
+  return sample(softmax(suited(myRows(), films, genres(), similar).slice(0, limit * 8), 1.2), limit);
 }
 
 /** The film page's frame, for a link to a film that is opened before the films are here. */
@@ -56,6 +49,13 @@ export async function openFilm(id) {
   openLayer("#sheet", sheetHTML(film(id)));
   $("#sheet .panel").scrollTop = 0;
   bindDetails(id);
+  // "More like this" waits a moment for what goes with what; nothing else on the page waits for it.
+  Promise.race([loadSimilar(), new Promise((r) => setTimeout(r, 2500))]).then(() => {
+    if (current !== token) return;
+    token.near = true;
+    const box = $("#sheet .more-like");
+    if (box) box.innerHTML = moreHTML(film(id), token);
+  });
   const friends = S.me ? loadFriendRows().then(() => friendRowsFor(id)).catch(() => []) : [];
   const [det, stats, others] = await Promise.all([
     details(id),
@@ -85,6 +85,11 @@ const waitingHTML = (failed = false) => `<div class="scrim" data-act="close-film
 const runtime = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`);
 const wikiUrl = (href) => `https://en.wikipedia.org/wiki/${encodeURIComponent(href)}`;
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function moreHTML(f, data) {
+  const more = data?.near ? (data.more ||= similarFilms(f, 14, { vary: true })) : [];
+  return more.length ? `<div class="film-more"><div class="section-head"><h2>More like this</h2></div>${railHTML(more)}</div>` : "";
+}
 
 /** Description, people and sources. Everything here comes from outside and is escaped. */
 function aboutHTML(f, { det, text = "" }) {
@@ -189,7 +194,6 @@ function sheetHTML(f, data = null, animate = true) {
     if (rest.length) people += `<div class="film-more"><div class="section-head"><h2>${friends.length ? "Others on Movi" : "On Movi"}</h2></div><div class="whos">${rest.slice(0, 8).map(row).join("")}</div></div>`;
   }
 
-  const more = data ? (data.more ||= similarFilms(f, 14, { vary: true })) : [];
   return `<div class="scrim" data-act="close-film"${anim}></div>
     <div class="panel" role="dialog" aria-modal="true" aria-label="${esc(f.title)}"${anim}>
       <div class="backdrop" style="--ground:${posterGround({ id: f.id, title: f.title, year: f.year, genres: genreNames(f) })}">${art ? `<img src="${esc(art.url)}" alt="" referrerpolicy="no-referrer" onload="this.classList.add('in')" onerror="this.remove()">` : ""}</div>
@@ -199,7 +203,7 @@ function sheetHTML(f, data = null, animate = true) {
           <div class="facts"><span class="tag">${yearText(f) || "Year unknown"}</span>${data?.det?.minutes ? `<span class="tag">${runtime(data.det.minutes)}</span>` : ""}${(data?.det?.countries || []).map((c) => `<span class="tag">${esc(c)}</span>`).join("")}${genreNames(f).map((g) => `<span class="tag">${esc(g)}</span>`).join("")}</div></div>
         <div class="body">${yours}<div class="acts">${acts}</div>${global}${aboutHTML(f, data || {})}</div></div>
       ${people}
-      ${more.length ? `<div class="film-more"><div class="section-head"><h2>More like this</h2></div>${railHTML(more)}</div>` : ""}
+      <div class="more-like">${moreHTML(f, data)}</div>
     </div>`;
 }
 
